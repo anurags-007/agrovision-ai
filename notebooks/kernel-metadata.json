@@ -1,13 +1,13 @@
 {
-  "id": "YOUR_KAGGLE_USERNAME/agrovision-ai-gpu-training",
+  "id": "anurag7066/agrovision-ai-gpu-training",
   "title": "AgroVision AI GPU Training",
   "code_file": "AgroVision_GPU_Train_Colab.ipynb",
   "language": "python",
   "kernel_type": "notebook",
-  "is_private": "true",
-  "enable_gpu": "true",
-  "enable_tpu": "false",
-  "enable_internet": "true",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
   "dataset_sources": [],
   "competition_sources": [],
   "kernel_sources": []

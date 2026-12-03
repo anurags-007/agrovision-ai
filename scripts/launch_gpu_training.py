@@ -160,7 +160,8 @@ def main() -> None:
             )
             return
 
-    kaggle_bin = shutil.which("kaggle")
+    venv_kaggle = Path(sys.executable).resolve().parent / ("kaggle.exe" if sys.platform == "win32" else "kaggle")
+    kaggle_bin = shutil.which("kaggle") or (str(venv_kaggle) if venv_kaggle.exists() else None)
     creds_info = ensure_kaggle_credentials()
     if kaggle_bin and creds_info is not None:
         _, username = creds_info
