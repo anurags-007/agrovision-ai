@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import {
@@ -9,23 +9,20 @@ import {
   MailWarning,
   ScanLine,
 } from "lucide-react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../services/api";
 import type { AnalyticsResponse } from "../types/api";
 
-const PIE_COLORS = ["#16a34a", "#e11d48", "#f59e0b"];
+const DiseaseDistributionChart = lazy(() =>
+  import("../components/charts/DiseaseDistributionChart").then((m) => ({
+    default: m.DiseaseDistributionChart,
+  }))
+);
+const HealthBreakdownChart = lazy(() =>
+  import("../components/charts/HealthBreakdownChart").then((m) => ({
+    default: m.HealthBreakdownChart,
+  }))
+);
 
 export function DashboardPage() {
   const { t } = useTranslation();
@@ -152,17 +149,9 @@ export function DashboardPage() {
           {data.by_disease.length === 0 ? (
             <EmptyChart message={t("dashboard.emptyRecent")} />
           ) : (
-            <div className="mt-4 h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data.by_disease.slice(0, 7)} layout="vertical" margin={{ left: 20 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 12 }} />
-                  <YAxis dataKey="name" type="category" width={145} tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Bar dataKey="count" fill="#16a34a" radius={[0, 6, 6, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            <Suspense fallback={<ChartSkeleton />}>
+              <DiseaseDistributionChart data={data.by_disease.slice(0, 7)} />
+            </Suspense>
           )}
         </div>
 
@@ -171,26 +160,9 @@ export function DashboardPage() {
           {healthPie.length === 0 ? (
             <EmptyChart message={t("history.empty")} />
           ) : (
-            <div className="mt-4 h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={healthPie}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    outerRadius={95}
-                    label={({ name, value }) => `${name}: ${value}`}
-                  >
-                    {healthPie.map((entry, idx) => (
-                      <Cell key={entry.name} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
+            <Suspense fallback={<ChartSkeleton />}>
+              <HealthBreakdownChart data={healthPie} />
+            </Suspense>
           )}
         </div>
       </div>
@@ -292,4 +264,8 @@ function EmptyChart({ message }: { message: string }) {
       {message}
     </div>
   );
+}
+
+function ChartSkeleton() {
+  return <div className="mt-4 h-72 animate-pulse rounded-xl bg-slate-100" />;
 }

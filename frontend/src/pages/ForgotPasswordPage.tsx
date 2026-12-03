@@ -1,9 +1,11 @@
 import React, { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { Leaf } from "lucide-react";
 import { api } from "../services/api";
 
 export function ForgotPasswordPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [step, setStep] = useState<"request" | "reset">("request");
   const [email, setEmail] = useState("");
@@ -23,7 +25,7 @@ export function ForgotPasswordPage() {
       setMsg(res.message);
       setStep("reset");
     } catch (error) {
-      setErr(error instanceof Error ? error.message : "Failed to request reset.");
+      setErr(error instanceof Error ? error.message : t("forgot.requestFailed"));
     } finally {
       setBusy(false);
     }
@@ -39,7 +41,7 @@ export function ForgotPasswordPage() {
       setMsg(res.message);
       setTimeout(() => navigate("/login"), 1200);
     } catch (error) {
-      setErr(error instanceof Error ? error.message : "Reset failed.");
+      setErr(error instanceof Error ? error.message : t("forgot.resetFailed"));
     } finally {
       setBusy(false);
     }
@@ -52,7 +54,8 @@ export function ForgotPasswordPage() {
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-600 text-white">
             <Leaf className="h-6 w-6" />
           </div>
-          <h1 className="mt-4 text-2xl font-bold text-slate-900">Reset Your Password</h1>
+          <h1 className="mt-4 text-2xl font-bold text-slate-900">{t("forgot.title")}</h1>
+          <p className="mt-1 text-xs text-slate-600">{t("forgot.subtitle")}</p>
         </div>
 
         {msg && (
@@ -70,13 +73,14 @@ export function ForgotPasswordPage() {
           <form onSubmit={handleRequest} className="mt-6 space-y-4">
             <div>
               <label className="block text-sm font-medium text-slate-700" htmlFor="resetEmail">
-                Account Email
+                {t("forgot.accountEmail")}
               </label>
               <input
                 id="resetEmail"
                 type="email"
                 required
                 value={email}
+                placeholder={t("forgot.emailPlaceholder")}
                 onChange={(e) => setEmail(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
               />
@@ -86,27 +90,28 @@ export function ForgotPasswordPage() {
               disabled={busy}
               className="w-full rounded-xl bg-brand-600 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
             >
-              {busy ? "Sending..." : "Send Reset Token"}
+              {busy ? t("forgot.sending") : t("forgot.sendToken")}
             </button>
           </form>
         ) : (
           <form onSubmit={handleReset} className="mt-6 space-y-4">
             <div>
               <label className="block text-sm font-medium text-slate-700" htmlFor="resetToken">
-                Reset Token
+                {t("forgot.resetToken")}
               </label>
               <input
                 id="resetToken"
                 type="text"
                 required
                 value={token}
+                placeholder={t("forgot.tokenPlaceholder")}
                 onChange={(e) => setToken(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
               />
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700" htmlFor="newPass">
-                New Password
+                {t("forgot.newPassword")}
               </label>
               <input
                 id="newPass"
@@ -114,6 +119,7 @@ export function ForgotPasswordPage() {
                 required
                 minLength={8}
                 value={newPassword}
+                placeholder={t("forgot.passwordPlaceholder")}
                 onChange={(e) => setNewPassword(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
               />
@@ -123,14 +129,14 @@ export function ForgotPasswordPage() {
               disabled={busy}
               className="w-full rounded-xl bg-brand-600 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
             >
-              {busy ? "Updating..." : "Confirm New Password"}
+              {busy ? t("forgot.updating") : t("forgot.confirmButton")}
             </button>
           </form>
         )}
 
         <p className="mt-5 text-center text-sm text-slate-600">
           <Link to="/login" className="font-semibold text-brand-700 hover:underline">
-            Back to Sign In
+            {t("forgot.backToLogin")}
           </Link>
         </p>
       </div>

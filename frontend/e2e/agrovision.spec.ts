@@ -170,6 +170,13 @@ test.describe("AgroVision AI End-to-End Verification", () => {
         path: path.join(SCREENSHOTS_DIR, "05_admin.png"),
         fullPage: true,
       });
+      const langSelectAdmin = page.getByLabel("Language");
+      await langSelectAdmin.selectOption("hi");
+      await expect(page.getByText(/मॉडल संस्करण/i)).toBeVisible();
+      await langSelectAdmin.selectOption("mr");
+      await expect(page.getByText(/मॉडेल आवृत्ती/i)).toBeVisible();
+      await langSelectAdmin.selectOption("en");
+      await expect(page.getByText(/Model Version/i)).toBeVisible();
     } else {
       await page.screenshot({
         path: path.join(SCREENSHOTS_DIR, "06_mobile_admin.png"),
@@ -177,11 +184,17 @@ test.describe("AgroVision AI End-to-End Verification", () => {
       });
     }
 
-    // 7. Forgot Password route check after logout
+    // 7. Forgot Password route + EN -> HI -> MR localization check after logout
     if (isDesktop) {
       await page.getByRole("button", { name: /Logout/i }).click();
       await page.goto("/forgot-password");
       await expect(page.getByRole("heading", { name: /Reset Your Password/i })).toBeVisible();
+      const langSelectForgot = page.getByLabel("Language");
+      await langSelectForgot.selectOption("hi");
+      await expect(page.getByRole("heading", { name: /अपना पासवर्ड रीसेट करें/i })).toBeVisible();
+      await langSelectForgot.selectOption("mr");
+      await expect(page.getByRole("heading", { name: /तुमचा पासवर्ड रीसेट करा/i })).toBeVisible();
+      await langSelectForgot.selectOption("en");
       await page.getByLabel(/Email/i).fill("nobody@example.com");
       await page.getByRole("button", { name: /Send Reset Token/i }).click();
       await expect(page.getByText(/password reset instructions/i)).toBeVisible();

@@ -165,3 +165,33 @@ def test_leaf_detector_and_unet_severity_onnx_roundtrip(tmp_path: Path):
     sev = estimate_leaf_severity(sample, unet_path=tmp_path / "severity_unet.pt")
     assert sev.segmentation_method in {"learned_unet_onnx", "learned_unet", "opencv_hsv_fallback"}
     assert sev.overlay_mask_base64 and sev.overlay_mask_base64.startswith("data:image/png;base64,")
+
+
+def test_install_trained_weights_script_and_path_guard(tmp_path: Path):
+    import json
+    import zipfile
+
+    from scripts.install_trained_weights import install_weights_archive
+
+    bad_zip = tmp_path / "bad.zip"
+    with zipfile.ZipFile(bad_zip, "w") as zf:
+        zf.writestr("../escape.txt", "blocked")
+
+    with pytest.raises(ValueError, match="Unsafe zip entry"):
+        install_weights_archive(bad_zip, target_dir=tmp_path / "out", verify_predictor=False)
+
+    good_zip = tmp_path / "good.zip"
+    meta_payload = {
+        "arch": "convnext_tiny",
+        "labels": ["Tomato___healthy", "Rice___Leaf_Blast"],
+        "test_metrics": {"accuracy": 0.985, "f1_macro": 0.984},
+    }
+    with zipfile.ZipFile(good_zip, "w") as zf:
+        zf.writestr("saved_models/model_metadata.json", json.dumps(meta_payload))
+        zf.writestr("saved_models/severity_unet.onnx", b"onnx-placeholder")
+
+    out_dir = tmp_path / "installed_models"
+    res = install_weights_archive(good_zip, target_dir=out_dir, verify_predictor=False)
+    assert res["arch"] == "convnext_tiny"
+    assert res["supported_classes"] == 2
+    assert res["has_severity_unet_onnx"] is True

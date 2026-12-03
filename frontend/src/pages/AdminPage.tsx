@@ -77,7 +77,7 @@ export function AdminPage() {
     return (
       <div className="mx-auto max-w-4xl px-4 py-10">
         <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-          {error || "Admin overview unavailable."}
+          {error || t("admin.unavailable")}
         </div>
       </div>
     );
@@ -108,18 +108,18 @@ export function AdminPage() {
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <h2 className="text-base font-bold text-slate-900">{t("admin.modelPerf")}</h2>
           <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-            <InfoRow label="Model Version" value={overview.model_info.model_version || "N/A"} />
-            <InfoRow label="Architecture" value={overview.model_info.arch || "N/A"} />
-            <InfoRow label="Macro F1-Score" value={metrics ? metrics.f1_macro.toFixed(4) : "N/A"} />
-            <InfoRow label="Macro Precision" value={metrics ? metrics.precision_macro.toFixed(4) : "N/A"} />
-            <InfoRow label="Macro Recall" value={metrics ? metrics.recall_macro.toFixed(4) : "N/A"} />
+            <InfoRow label={t("admin.modelVersion")} value={overview.model_info.model_version || "N/A"} />
+            <InfoRow label={t("admin.architecture")} value={overview.model_info.arch || "N/A"} />
+            <InfoRow label={t("admin.macroF1")} value={metrics ? metrics.f1_macro.toFixed(4) : "N/A"} />
+            <InfoRow label={t("admin.macroPrecision")} value={metrics ? metrics.precision_macro.toFixed(4) : "N/A"} />
+            <InfoRow label={t("admin.macroRecall")} value={metrics ? metrics.recall_macro.toFixed(4) : "N/A"} />
             <InfoRow
-              label="ROC-AUC (OvR)"
+              label={t("admin.rocAuc")}
               value={metrics?.roc_auc_ovr_macro != null ? metrics.roc_auc_ovr_macro.toFixed(4) : "N/A"}
             />
-            <InfoRow label="Calibrated Temp (T)" value={overview.model_info.temperature?.toString() || "N/A"} />
+            <InfoRow label={t("admin.calibratedTemp")} value={overview.model_info.temperature?.toString() || "N/A"} />
             <InfoRow
-              label="ECE (Before -> After)"
+              label={t("admin.eceShift")}
               value={
                 metrics
                   ? `${metrics.ece_before_calibration.toFixed(4)} -> ${metrics.ece_after_calibration.toFixed(4)}`
@@ -127,11 +127,11 @@ export function AdminPage() {
               }
             />
             <InfoRow
-              label="OOD AUROC (Energy / Mahal)"
+              label={t("admin.oodAuroc")}
               value={
                 overview.model_info.ood_benchmark?.combined_auroc != null
                   ? `${overview.model_info.ood_benchmark.combined_auroc.toFixed(4)} (${overview.model_info.ood_benchmark.energy_auroc?.toFixed(3)} / ${overview.model_info.ood_benchmark.mahalanobis_auroc?.toFixed(3)})`
-                  : "Not calibrated"
+                  : t("admin.notCalibrated")
               }
             />
           </dl>
@@ -140,10 +140,10 @@ export function AdminPage() {
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <h2 className="text-base font-bold text-slate-900">{t("admin.datasetProvenance")}</h2>
           <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-            <InfoRow label="Dataset Version" value={overview.dataset_info.dataset_version || "N/A"} />
-            <InfoRow label="Supported Classes" value={String(overview.model_info.supported_classes)} />
+            <InfoRow label={t("admin.datasetVersion")} value={overview.dataset_info.dataset_version || "N/A"} />
+            <InfoRow label={t("admin.supportedClasses")} value={String(overview.model_info.supported_classes)} />
             <InfoRow
-              label="Train / Val / Test"
+              label={t("admin.splitTotals")}
               value={
                 overview.dataset_info.split_totals
                   ? `${overview.dataset_info.split_totals.train} / ${overview.dataset_info.split_totals.val} / ${overview.dataset_info.split_totals.test}`
@@ -151,15 +151,15 @@ export function AdminPage() {
               }
             />
             <InfoRow
-              label="Corrupted Removed"
+              label={t("admin.corruptedRemoved")}
               value={String(overview.dataset_info.corrupted_images_removed ?? "N/A")}
             />
             <InfoRow
-              label="Zero Split Leakage"
-              value={overview.dataset_info.leakage_verified_zero_overlap ? "Verified (dHash)" : "Unknown"}
+              label={t("admin.zeroSplitLeakage")}
+              value={overview.dataset_info.leakage_verified_zero_overlap ? t("admin.verifiedDhash") : t("admin.unknown")}
             />
             <InfoRow
-              label="Rejected OOD Scans"
+              label={t("admin.rejectedOodScans")}
               value={String(overview.prediction_stats.rejected_scans)}
             />
           </dl>
@@ -174,7 +174,7 @@ export function AdminPage() {
               <h2 className="text-base font-bold text-slate-900">{t("admin.confusionMatrix")}</h2>
               <img
                 src={cmImageUrl}
-                alt="Test Confusion Matrix"
+                alt={t("admin.confusionMatrix")}
                 className="mt-4 w-full rounded-xl border border-slate-100 object-contain"
               />
             </div>
@@ -187,11 +187,11 @@ export function AdminPage() {
                 <table className="w-full text-left text-xs">
                   <thead className="border-b border-slate-200 text-slate-500">
                     <tr>
-                      <th className="py-2 pr-3">Class</th>
-                      <th className="py-2 pr-3 text-right">Precision</th>
-                      <th className="py-2 pr-3 text-right">Recall</th>
-                      <th className="py-2 pr-3 text-right">F1</th>
-                      <th className="py-2 text-right">Support</th>
+                      <th className="py-2 pr-3">{t("admin.colClass")}</th>
+                      <th className="py-2 pr-3 text-right">{t("admin.colPrecision")}</th>
+                      <th className="py-2 pr-3 text-right">{t("admin.colRecall")}</th>
+                      <th className="py-2 pr-3 text-right">{t("admin.colF1")}</th>
+                      <th className="py-2 text-right">{t("admin.colSupport")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -247,9 +247,9 @@ export function AdminPage() {
                       }
                       className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold uppercase text-slate-700"
                     >
-                      <option value="farmer">farmer</option>
-                      <option value="agronomist">agronomist</option>
-                      <option value="admin">admin</option>
+                      <option value="farmer">{t("admin.roleFarmer")}</option>
+                      <option value="agronomist">{t("admin.roleAgronomist")}</option>
+                      <option value="admin">{t("admin.roleAdmin")}</option>
                     </select>
                   </td>
                   <td className="py-3 pr-4">
