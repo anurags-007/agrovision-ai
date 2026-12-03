@@ -1,0 +1,312 @@
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Cpu, Database, ShieldCheck, Users } from "lucide-react";
+import { api } from "../services/api";
+import type { AdminOverview, User } from "../types/api";
+
+export function AdminPage() {
+  const { t } = useTranslation();
+  const [overview, setOverview] = useState<AdminOverview | null>(null);
+  const [users, setUsers] = useState<User[]>([]);
+  const [cmImageUrl, setCmImageUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    let allocatedUrl: string | null = null;
+    Promise.all([api.getAdminOverview(), api.getAdminUsers()])
+      .then(async ([ov, us]) => {
+        if (!active) return;
+        setOverview(ov);
+        setUsers(us);
+        if (ov.model_info.has_confusion_matrix) {
+          const blobUrl = await api.fetchAuthedBlobUrl("/admin/confusion-matrix");
+          if (active && blobUrl) {
+            allocatedUrl = blobUrl;
+            setCmImageUrl(blobUrl);
+          } else if (blobUrl) {
+            URL.revokeObjectURL(blobUrl);
+          }
+        }
+      })
+      .catch((err) => {
+        if (active) setError(err instanceof Error ? err.message : "Failed to load admin data.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+      if (allocatedUrl) URL.revokeObjectURL(allocatedUrl);
+    };
+  }, []);
+
+  const toggleActive = async (u: User) => {
+    setActionError(null);
+    try {
+      const updated = await api.updateAdminUser(u.id, { is_active: !u.is_active });
+      setUsers((prev) => prev.map((x) => (x.id === u.id ? updated : x)));
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not update user status.");
+    }
+  };
+
+  const changeRole = async (u: User, nextRole: "farmer" | "agronomist" | "admin") => {
+    if (nextRole === u.role) return;
+    setActionError(null);
+    try {
+      const updated = await api.updateAdminUser(u.id, { role: nextRole });
+      setUsers((prev) => prev.map((x) => (x.id === u.id ? updated : x)));
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not update user role.");
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-brand-200 border-t-brand-600" />
+      </div>
+    );
+  }
+
+  if (error || !overview) {
+    return (
+      <div className="mx-auto max-w-4xl px-4 py-10">
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+          {error || "Admin overview unavailable."}
+        </div>
+      </div>
+    );
+  }
+
+  const metrics = overview.model_info.test_metrics;
+  const perClassEntries = overview.model_info.per_class
+    ? Object.entries(overview.model_info.per_class)
+    : [];
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">{t("admin.title")}</h1>
+        <p className="mt-1 text-sm text-slate-600">{t("admin.subtitle")}</p>
+      </div>
+
+      {/* Platform Summary */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <AdminStat icon={<Users className="h-5 w-5 text-brand-600" />} label={t("admin.registeredUsers")} value={overview.user_stats.total_users} />
+        <AdminStat icon={<ShieldCheck className="h-5 w-5 text-emerald-600" />} label={t("admin.totalScans")} value={overview.prediction_stats.total_scans} />
+        <AdminStat icon={<Cpu className="h-5 w-5 text-sky-600" />} label={t("admin.modelAccuracy")} value={metrics ? `${(metrics.accuracy * 100).toFixed(2)}%` : "N/A"} />
+        <AdminStat icon={<Database className="h-5 w-5 text-amber-600" />} label={t("admin.datasetSamples")} value={overview.dataset_info.total_images ?? "N/A"} />
+      </div>
+
+      {/* Model & Dataset Info */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <h2 className="text-base font-bold text-slate-900">{t("admin.modelPerf")}</h2>
+          <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+            <InfoRow label="Model Version" value={overview.model_info.model_version || "N/A"} />
+            <InfoRow label="Architecture" value={overview.model_info.arch || "N/A"} />
+            <InfoRow label="Macro F1-Score" value={metrics ? metrics.f1_macro.toFixed(4) : "N/A"} />
+            <InfoRow label="Macro Precision" value={metrics ? metrics.precision_macro.toFixed(4) : "N/A"} />
+            <InfoRow label="Macro Recall" value={metrics ? metrics.recall_macro.toFixed(4) : "N/A"} />
+            <InfoRow
+              label="ROC-AUC (OvR)"
+              value={metrics?.roc_auc_ovr_macro != null ? metrics.roc_auc_ovr_macro.toFixed(4) : "N/A"}
+            />
+            <InfoRow label="Calibrated Temp (T)" value={overview.model_info.temperature?.toString() || "N/A"} />
+            <InfoRow
+              label="ECE (Before -> After)"
+              value={
+                metrics
+                  ? `${metrics.ece_before_calibration.toFixed(4)} -> ${metrics.ece_after_calibration.toFixed(4)}`
+                  : "N/A"
+              }
+            />
+            <InfoRow
+              label="OOD AUROC (Energy / Mahal)"
+              value={
+                overview.model_info.ood_benchmark?.combined_auroc != null
+                  ? `${overview.model_info.ood_benchmark.combined_auroc.toFixed(4)} (${overview.model_info.ood_benchmark.energy_auroc?.toFixed(3)} / ${overview.model_info.ood_benchmark.mahalanobis_auroc?.toFixed(3)})`
+                  : "Not calibrated"
+              }
+            />
+          </dl>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <h2 className="text-base font-bold text-slate-900">{t("admin.datasetProvenance")}</h2>
+          <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+            <InfoRow label="Dataset Version" value={overview.dataset_info.dataset_version || "N/A"} />
+            <InfoRow label="Supported Classes" value={String(overview.model_info.supported_classes)} />
+            <InfoRow
+              label="Train / Val / Test"
+              value={
+                overview.dataset_info.split_totals
+                  ? `${overview.dataset_info.split_totals.train} / ${overview.dataset_info.split_totals.val} / ${overview.dataset_info.split_totals.test}`
+                  : "N/A"
+              }
+            />
+            <InfoRow
+              label="Corrupted Removed"
+              value={String(overview.dataset_info.corrupted_images_removed ?? "N/A")}
+            />
+            <InfoRow
+              label="Zero Split Leakage"
+              value={overview.dataset_info.leakage_verified_zero_overlap ? "Verified (dHash)" : "Unknown"}
+            />
+            <InfoRow
+              label="Rejected OOD Scans"
+              value={String(overview.prediction_stats.rejected_scans)}
+            />
+          </dl>
+        </div>
+      </div>
+
+      {/* Confusion Matrix & Per-Class Breakdown */}
+      {(cmImageUrl || perClassEntries.length > 0) && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          {cmImageUrl && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <h2 className="text-base font-bold text-slate-900">{t("admin.confusionMatrix")}</h2>
+              <img
+                src={cmImageUrl}
+                alt="Test Confusion Matrix"
+                className="mt-4 w-full rounded-xl border border-slate-100 object-contain"
+              />
+            </div>
+          )}
+
+          {perClassEntries.length > 0 && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <h2 className="text-base font-bold text-slate-900">{t("admin.perClassMetrics")}</h2>
+              <div className="mt-4 max-h-[420px] overflow-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 text-slate-500">
+                    <tr>
+                      <th className="py-2 pr-3">Class</th>
+                      <th className="py-2 pr-3 text-right">Precision</th>
+                      <th className="py-2 pr-3 text-right">Recall</th>
+                      <th className="py-2 pr-3 text-right">F1</th>
+                      <th className="py-2 text-right">Support</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {perClassEntries.map(([label, stats]) => (
+                      <tr key={label}>
+                        <td className="py-2 pr-3 font-medium text-slate-800">{label}</td>
+                        <td className="py-2 pr-3 text-right font-mono">{stats.precision.toFixed(3)}</td>
+                        <td className="py-2 pr-3 text-right font-mono">{stats.recall.toFixed(3)}</td>
+                        <td className="py-2 pr-3 text-right font-mono font-semibold text-brand-700">
+                          {stats.f1_score.toFixed(3)}
+                        </td>
+                        <td className="py-2 text-right font-mono text-slate-500">{stats.support}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* User Management Table */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 className="text-base font-bold text-slate-900">{t("admin.userManagement")}</h2>
+        {actionError && (
+          <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-800">
+            {actionError}
+          </div>
+        )}
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+              <tr>
+                <th className="py-3 pr-4">{t("admin.name")}</th>
+                <th className="py-3 pr-4">{t("admin.email")}</th>
+                <th className="py-3 pr-4">{t("admin.role")}</th>
+                <th className="py-3 pr-4">{t("admin.status")}</th>
+                <th className="py-3 text-right">{t("admin.action")}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {users.map((u) => (
+                <tr key={u.id}>
+                  <td className="py-3 pr-4 font-medium text-slate-900">{u.full_name}</td>
+                  <td className="py-3 pr-4 text-slate-600">{u.email}</td>
+                  <td className="py-3 pr-4">
+                    <select
+                      aria-label={`Role for ${u.email}`}
+                      value={u.role}
+                      onChange={(e) =>
+                        void changeRole(u, e.target.value as "farmer" | "agronomist" | "admin")
+                      }
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold uppercase text-slate-700"
+                    >
+                      <option value="farmer">farmer</option>
+                      <option value="agronomist">agronomist</option>
+                      <option value="admin">admin</option>
+                    </select>
+                  </td>
+                  <td className="py-3 pr-4">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        u.is_active
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-rose-100 text-rose-800"
+                      }`}
+                    >
+                      {u.is_active ? t("admin.active") : t("admin.disabled")}
+                    </span>
+                  </td>
+                  <td className="py-3 text-right">
+                    <button
+                      type="button"
+                      onClick={() => void toggleActive(u)}
+                      className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      {u.is_active ? t("admin.deactivate") : t("admin.activate")}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AdminStat({
+  icon,
+  label,
+  value,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: string | number;
+}) {
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold uppercase text-slate-500">{label}</span>
+        {icon}
+      </div>
+      <p className="mt-2 text-2xl font-bold text-slate-900">{value}</p>
+    </div>
+  );
+}
+
+function InfoRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl bg-slate-50 p-3">
+      <dt className="text-xs text-slate-500">{label}</dt>
+      <dd className="mt-0.5 font-semibold text-slate-900">{value}</dd>
+    </div>
+  );
+}

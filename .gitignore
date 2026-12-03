@@ -1,0 +1,38 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+*.db
+*.sqlite3
+
+# Environment & Secrets
+.env
+certs/
+
+# Large Model Weights & Binary Artifacts (metadata JSON & plots remain tracked)
+*.pt
+*.onnx
+*.onnx.data
+ml/saved_models/*.npz
+models/weights/
+
+# Datasets & Local Storage
+ml/dataset/_cache/
+ml/dataset/raw/
+ml/dataset/ood/
+ml/dataset/processed/*.csv
+storage_uploads/
+storage_data/
+
+# Node / Frontend / Playwright
+frontend/node_modules/
+frontend/dist/
+frontend/dev-dist/
+frontend/test-results/
+frontend/playwright-report/
+test-results/
+playwright-report/
+.DS_Store
+Thumbs.db

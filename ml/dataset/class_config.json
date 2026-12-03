@@ -1,0 +1,99 @@
+{
+  "dataset_version": "1.0.0",
+  "image_size": 224,
+  "split_ratios": {
+    "train": 0.70,
+    "val": 0.15,
+    "test": 0.15
+  },
+  "classes": [
+    {
+      "label": "Tomato___Bacterial_spot",
+      "crop": "Tomato",
+      "disease": "Bacterial Spot",
+      "is_healthy": false,
+      "plantvillage_dir": "Tomato___Bacterial_spot",
+      "plantdoc_dirs": ["Tomato leaf bacterial spot"]
+    },
+    {
+      "label": "Tomato___Early_blight",
+      "crop": "Tomato",
+      "disease": "Early Blight",
+      "is_healthy": false,
+      "plantvillage_dir": "Tomato___Early_blight",
+      "plantdoc_dirs": ["Tomato Early blight leaf"]
+    },
+    {
+      "label": "Tomato___Late_blight",
+      "crop": "Tomato",
+      "disease": "Late Blight",
+      "is_healthy": false,
+      "plantvillage_dir": "Tomato___Late_blight",
+      "plantdoc_dirs": ["Tomato leaf late blight"]
+    },
+    {
+      "label": "Tomato___Leaf_Mold",
+      "crop": "Tomato",
+      "disease": "Leaf Mold",
+      "is_healthy": false,
+      "plantvillage_dir": "Tomato___Leaf_Mold",
+      "plantdoc_dirs": ["Tomato mold leaf"]
+    },
+    {
+      "label": "Tomato___Septoria_leaf_spot",
+      "crop": "Tomato",
+      "disease": "Septoria Leaf Spot",
+      "is_healthy": false,
+      "plantvillage_dir": "Tomato___Septoria_leaf_spot",
+      "plantdoc_dirs": ["Tomato Septoria leaf spot"]
+    },
+    {
+      "label": "Tomato___healthy",
+      "crop": "Tomato",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "plantvillage_dir": "Tomato___healthy",
+      "plantdoc_dirs": ["Tomato leaf"]
+    },
+    {
+      "label": "Potato___Early_blight",
+      "crop": "Potato",
+      "disease": "Early Blight",
+      "is_healthy": false,
+      "plantvillage_dir": "Potato___Early_blight",
+      "plantdoc_dirs": ["Potato leaf early blight"]
+    },
+    {
+      "label": "Potato___Late_blight",
+      "crop": "Potato",
+      "disease": "Late Blight",
+      "is_healthy": false,
+      "plantvillage_dir": "Potato___Late_blight",
+      "plantdoc_dirs": ["Potato leaf late blight"]
+    },
+    {
+      "label": "Potato___healthy",
+      "crop": "Potato",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "plantvillage_dir": "Potato___healthy",
+      "plantdoc_dirs": []
+    },
+    {
+      "label": "Pepper_bell___Bacterial_spot",
+      "crop": "Bell Pepper",
+      "disease": "Bacterial Spot",
+      "is_healthy": false,
+      "plantvillage_dir": "Pepper,_bell___Bacterial_spot",
+      "plantdoc_dirs": ["Bell_pepper leaf spot"]
+    },
+    {
+      "label": "Pepper_bell___healthy",
+      "crop": "Bell Pepper",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "plantvillage_dir": "Pepper,_bell___healthy",
+      "plantdoc_dirs": ["Bell_pepper leaf"]
+    }
+  ]
+}

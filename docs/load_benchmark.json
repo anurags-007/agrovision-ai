@@ -1,0 +1,51 @@
+{
+  "image": "ml/dataset/raw/Tomato___Early_blight/pv_00594.jpg",
+  "inprocess_comparison": {
+    "onnx_adaptive_tta": {
+      "runtime": "onnxruntime",
+      "iterations": 12,
+      "p50_ms": 177.85,
+      "p95_ms": 221.19,
+      "mean_ms": 153.74
+    },
+    "pytorch_full_tta": {
+      "runtime": "pytorch",
+      "iterations": 12,
+      "p50_ms": 79.43,
+      "p95_ms": 272.48,
+      "mean_ms": 114.89
+    }
+  },
+  "http_concurrency": [
+    {
+      "concurrency": 10,
+      "requests": 10,
+      "errors": 0,
+      "wall_seconds": 3.015,
+      "rps": 3.32,
+      "p50_ms": 2995.82,
+      "p95_ms": 3008.17,
+      "p99_ms": 3010.68
+    },
+    {
+      "concurrency": 25,
+      "requests": 25,
+      "errors": 0,
+      "wall_seconds": 6.624,
+      "rps": 3.77,
+      "p50_ms": 6442.9,
+      "p95_ms": 6558.59,
+      "p99_ms": 6579.83
+    },
+    {
+      "concurrency": 50,
+      "requests": 50,
+      "errors": 0,
+      "wall_seconds": 12.103,
+      "rps": 4.13,
+      "p50_ms": 7755.08,
+      "p95_ms": 11909.28,
+      "p99_ms": 11979.4
+    }
+  ]
+}

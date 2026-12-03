@@ -1,0 +1,205 @@
+{
+  "dataset_version": "1.0.0",
+  "seed": 42,
+  "max_per_class": 350,
+  "max_hamming_dedup": 4,
+  "total_images": 3652,
+  "split_totals": {
+    "train": 2556,
+    "val": 543,
+    "test": 553
+  },
+  "corrupted_images_removed": 0,
+  "corrupted_details": [],
+  "duplicate_groups_with_multiple_images": 12,
+  "leakage_verified_zero_overlap": true,
+  "classes": {
+    "Tomato___Bacterial_spot": {
+      "crop": "Tomato",
+      "disease": "Bacterial Spot",
+      "is_healthy": false,
+      "total": 350,
+      "splits": {
+        "train": 245,
+        "val": 52,
+        "test": 53
+      },
+      "sources": {
+        "plantvillage": 315,
+        "plantdoc": 35
+      },
+      "duplicate_groups": 344,
+      "multi_image_duplicate_groups": 5
+    },
+    "Tomato___Early_blight": {
+      "crop": "Tomato",
+      "disease": "Early Blight",
+      "is_healthy": false,
+      "total": 350,
+      "splits": {
+        "train": 245,
+        "val": 52,
+        "test": 53
+      },
+      "sources": {
+        "plantvillage": 315,
+        "plantdoc": 35
+      },
+      "duplicate_groups": 349,
+      "multi_image_duplicate_groups": 1
+    },
+    "Tomato___Late_blight": {
+      "crop": "Tomato",
+      "disease": "Late Blight",
+      "is_healthy": false,
+      "total": 350,
+      "splits": {
+        "train": 245,
+        "val": 52,
+        "test": 53
+      },
+      "sources": {
+        "plantvillage": 315,
+        "plantdoc": 35
+      },
+      "duplicate_groups": 347,
+      "multi_image_duplicate_groups": 3
+    },
+    "Tomato___Leaf_Mold": {
+      "crop": "Tomato",
+      "disease": "Leaf Mold",
+      "is_healthy": false,
+      "total": 350,
+      "splits": {
+        "train": 245,
+        "val": 52,
+        "test": 53
+      },
+      "sources": {
+        "plantvillage": 315,
+        "plantdoc": 35
+      },
+      "duplicate_groups": 348,
+      "multi_image_duplicate_groups": 2
+    },
+    "Tomato___Septoria_leaf_spot": {
+      "crop": "Tomato",
+      "disease": "Septoria Leaf Spot",
+      "is_healthy": false,
+      "total": 350,
+      "splits": {
+        "train": 245,
+        "val": 52,
+        "test": 53
+      },
+      "sources": {
+        "plantvillage": 315,
+        "plantdoc": 35
+      },
+      "duplicate_groups": 350,
+      "multi_image_duplicate_groups": 0
+    },
+    "Tomato___healthy": {
+      "crop": "Tomato",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "total": 350,
+      "splits": {
+        "train": 245,
+        "val": 52,
+        "test": 53
+      },
+      "sources": {
+        "plantvillage": 315,
+        "plantdoc": 35
+      },
+      "duplicate_groups": 350,
+      "multi_image_duplicate_groups": 0
+    },
+    "Potato___Early_blight": {
+      "crop": "Potato",
+      "disease": "Early Blight",
+      "is_healthy": false,
+      "total": 350,
+      "splits": {
+        "train": 245,
+        "val": 52,
+        "test": 53
+      },
+      "sources": {
+        "plantvillage": 316,
+        "plantdoc": 34
+      },
+      "duplicate_groups": 350,
+      "multi_image_duplicate_groups": 0
+    },
+    "Potato___Late_blight": {
+      "crop": "Potato",
+      "disease": "Late Blight",
+      "is_healthy": false,
+      "total": 350,
+      "splits": {
+        "train": 245,
+        "val": 52,
+        "test": 53
+      },
+      "sources": {
+        "plantvillage": 315,
+        "plantdoc": 35
+      },
+      "duplicate_groups": 350,
+      "multi_image_duplicate_groups": 0
+    },
+    "Potato___healthy": {
+      "crop": "Potato",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "total": 152,
+      "splits": {
+        "train": 106,
+        "val": 23,
+        "test": 23
+      },
+      "sources": {
+        "plantvillage": 152,
+        "plantdoc": 0
+      },
+      "duplicate_groups": 152,
+      "multi_image_duplicate_groups": 0
+    },
+    "Pepper_bell___Bacterial_spot": {
+      "crop": "Bell Pepper",
+      "disease": "Bacterial Spot",
+      "is_healthy": false,
+      "total": 350,
+      "splits": {
+        "train": 245,
+        "val": 52,
+        "test": 53
+      },
+      "sources": {
+        "plantvillage": 316,
+        "plantdoc": 34
+      },
+      "duplicate_groups": 350,
+      "multi_image_duplicate_groups": 0
+    },
+    "Pepper_bell___healthy": {
+      "crop": "Bell Pepper",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "total": 350,
+      "splits": {
+        "train": 245,
+        "val": 52,
+        "test": 53
+      },
+      "sources": {
+        "plantvillage": 316,
+        "plantdoc": 34
+      },
+      "duplicate_groups": 349,
+      "multi_image_duplicate_groups": 1
+    }
+  }
+}
