@@ -3,6 +3,7 @@ import type {
   AdminOverview,
   AnalyticsResponse,
   CropSummary,
+  HealthStatus,
   HistoryItem,
   HistoryListResponse,
   PredictionResult,
@@ -213,6 +214,9 @@ export const api = {
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
+  },
+  getHealth(): Promise<HealthStatus> {
+    return request<HealthStatus>("/health");
   },
   getAdminOverview(): Promise<AdminOverview> {
     return request<AdminOverview>("/admin/overview");

@@ -79,6 +79,14 @@ def _register_and_login(client: TestClient, email: str, name: str = "Farmer User
     return res.json()["access_token"]
 
 
+def _sample_test_leaf_path() -> Path:
+    with MANIFEST_PATH.open("r", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            if row["split"] == "test" and row["is_healthy"] == "False":
+                return ROOT_DIR / row["filepath"]
+    raise AssertionError("No diseased test image found in splits_manifest.csv")
+
+
 def test_catalog_and_health_endpoints(client: TestClient):
     crops = client.get("/api/crops")
     assert crops.status_code == 200
@@ -221,13 +229,7 @@ def test_predict_history_ownership_and_analytics(client: TestClient):
     token_a = _register_and_login(client, "farmer_a@example.com", "Farmer A")
     token_b = _register_and_login(client, "farmer_b@example.com", "Farmer B")
 
-    test_img_path = None
-    with MANIFEST_PATH.open("r", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            if row["split"] == "test" and row["is_healthy"] == "False":
-                test_img_path = ROOT_DIR / row["filepath"]
-                break
-    assert test_img_path is not None
+    test_img_path = _sample_test_leaf_path()
 
     # Predict diseased leaf image
     res = client.post(
@@ -362,14 +364,7 @@ def test_sql_pagination_bulk_delete_concurrency_and_devanagari_pdf(client: TestC
     token = _register_and_login(client, "farmer_bulk@example.com", "Bulk Farmer")
     headers = {"Authorization": f"Bearer {token}"}
 
-    test_img_path = None
-    with MANIFEST_PATH.open("r", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            if row["split"] == "test" and row["is_healthy"] == "False":
-                test_img_path = ROOT_DIR / row["filepath"]
-                break
-    assert test_img_path is not None
-    raw_img = test_img_path.read_bytes()
+    raw_img = _sample_test_leaf_path().read_bytes()
 
     def _submit_one(idx: int):
         return client.post(
@@ -541,13 +536,7 @@ def test_agronomist_scan_review_workflow(client: TestClient):
     finally:
         db.close()
 
-    test_img_path = None
-    with MANIFEST_PATH.open("r", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            if row["split"] == "test" and row["is_healthy"] == "False":
-                test_img_path = ROOT_DIR / row["filepath"]
-                break
-    assert test_img_path is not None
+    test_img_path = _sample_test_leaf_path()
 
     pred = client.post(
         "/api/predict",

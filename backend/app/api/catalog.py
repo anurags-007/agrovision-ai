@@ -8,13 +8,14 @@ from backend.app.schemas.api_schemas import CropSummary, RecommendationSchema
 from backend.app.services.recommendation_engine import (
     list_all_diseases,
     list_supported_crops,
+    normalize_lang,
 )
 
 router = APIRouter(tags=["Catalog"])
 
 
 def _resolve_lang(request: Request, lang: str | None) -> str:
-    return lang or request.headers.get("Accept-Language", "en").split(",")[0].split("-")[0].lower()
+    return normalize_lang(lang or request.headers.get("Accept-Language"))
 
 
 @router.get("/crops", response_model=list[CropSummary])

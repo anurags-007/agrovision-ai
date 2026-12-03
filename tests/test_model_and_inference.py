@@ -195,3 +195,14 @@ def test_install_trained_weights_script_and_path_guard(tmp_path: Path):
     assert res["arch"] == "convnext_tiny"
     assert res["supported_classes"] == 2
     assert res["has_severity_unet_onnx"] is True
+
+
+def test_expanded_config_has_field_sources_for_potato_and_corn():
+    import json
+
+    cfg = json.loads((ROOT_DIR / "ml" / "dataset" / "expanded_class_config.json").read_text(encoding="utf-8"))
+    by_label = {c["label"]: c for c in cfg["classes"]}
+    assert by_label["Potato___healthy"].get("hf_dataset")
+    assert by_label["Corn___healthy"].get("hf_dataset")
+    for lbl in ("Tomato___healthy", "Potato___Early_blight", "Potato___Late_blight", "Pepper_bell___healthy"):
+        assert by_label[lbl].get("plantdoc_dirs") or by_label[lbl].get("hf_dataset")

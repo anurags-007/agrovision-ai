@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Cpu, Database, ShieldCheck, Users } from "lucide-react";
 import { api } from "../services/api";
-import type { AdminOverview, User } from "../types/api";
+import type { AdminOverview, HealthStatus, User } from "../types/api";
 
 export function AdminPage() {
   const { t } = useTranslation();
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [users, setUsers] = useState<User[]>([]);
+  const [health, setHealth] = useState<HealthStatus | null>(null);
   const [cmImageUrl, setCmImageUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -16,11 +17,16 @@ export function AdminPage() {
   useEffect(() => {
     let active = true;
     let allocatedUrl: string | null = null;
-    Promise.all([api.getAdminOverview(), api.getAdminUsers()])
-      .then(async ([ov, us]) => {
+    Promise.all([
+      api.getAdminOverview(),
+      api.getAdminUsers(),
+      api.getHealth().catch(() => null),
+    ])
+      .then(async ([ov, us, hl]) => {
         if (!active) return;
         setOverview(ov);
         setUsers(us);
+        setHealth(hl);
         if (ov.model_info.has_confusion_matrix) {
           const blobUrl = await api.fetchAuthedBlobUrl("/admin/confusion-matrix");
           if (active && blobUrl) {
@@ -87,12 +93,68 @@ export function AdminPage() {
   const perClassEntries = overview.model_info.per_class
     ? Object.entries(overview.model_info.per_class)
     : [];
+  const runtime = health?.ml_runtime ?? null;
+  const hasFallback =
+    overview.model_info.supported_classes < 25 ||
+    runtime?.leaf_detector_mode === "contour_foliage_prefilter" ||
+    runtime?.severity_mode === "opencv_hsv_fallback" ||
+    runtime?.runtime_backend === "pytorch";
 
   return (
     <div className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">{t("admin.title")}</h1>
         <p className="mt-1 text-sm text-slate-600">{t("admin.subtitle")}</p>
+      </div>
+
+      {/* ML Runtime & Deployment Readiness Banner */}
+      <div
+        className={`rounded-2xl border p-5 shadow-sm ${
+          hasFallback
+            ? "border-amber-200 bg-amber-50/70"
+            : "border-emerald-200 bg-emerald-50/60"
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-slate-900">{t("admin.runtimeBannerTitle")}</h2>
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+              runtime?.runtime_backend === "onnxruntime"
+                ? "bg-emerald-100 text-emerald-800"
+                : "bg-amber-100 text-amber-800"
+            }`}
+          >
+            {runtime?.runtime_backend ?? "unknown"}
+          </span>
+        </div>
+        <div className="mt-3 grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
+          <div className="rounded-xl bg-white/80 px-3 py-2">
+            <span className="text-slate-500">{t("admin.classifierRuntime")}: </span>
+            <span className="font-mono font-semibold text-slate-900">
+              {runtime?.runtime_backend ?? overview.model_info.arch ?? "N/A"} ({overview.model_info.supported_classes} cls)
+            </span>
+          </div>
+          <div className="rounded-xl bg-white/80 px-3 py-2">
+            <span className="text-slate-500">{t("admin.leafGate")}: </span>
+            <span className="font-mono font-semibold text-slate-900">
+              {runtime?.leaf_detector_mode ?? "contour_foliage_prefilter"}
+            </span>
+          </div>
+          <div className="rounded-xl bg-white/80 px-3 py-2">
+            <span className="text-slate-500">{t("admin.severitySeg")}: </span>
+            <span className="font-mono font-semibold text-slate-900">
+              {runtime?.severity_mode ?? "opencv_hsv_fallback"}
+            </span>
+          </div>
+        </div>
+        {hasFallback && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-amber-900">
+            <span>{t("admin.installHint")}</span>
+            <code className="rounded bg-amber-100 px-2 py-0.5 font-mono text-[11px] font-semibold">
+              python scripts/install_trained_weights.py --zip-path &lt;colab_outputs.zip&gt;
+            </code>
+          </div>
+        )}
       </div>
 
       {/* Platform Summary */}

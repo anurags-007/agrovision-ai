@@ -26,8 +26,8 @@ def _check_redis() -> str:
     except ImportError:
         return "error"
     try:
-        client = redis.Redis.from_url(settings.redis_url, socket_connect_timeout=1)
-        return "ok" if client.ping() else "error"
+        with redis.Redis.from_url(settings.redis_url, socket_connect_timeout=1) as client:
+            return "ok" if client.ping() else "error"
     except (RedisError, OSError, ValueError, RuntimeError):
         return "error"
 

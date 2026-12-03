@@ -33,8 +33,8 @@ def _resolve_rate_limiter_uri() -> str:
             from redis.exceptions import RedisError
 
             try:
-                client = redis.Redis.from_url(settings.redis_url, socket_connect_timeout=1)
-                client.ping()
+                with redis.Redis.from_url(settings.redis_url, socket_connect_timeout=1) as client:
+                    client.ping()
                 return settings.redis_url
             except (RedisError, OSError, ValueError, RuntimeError) as exc:
                 logger.warning(

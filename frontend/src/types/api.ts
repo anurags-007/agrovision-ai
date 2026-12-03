@@ -206,3 +206,23 @@ export interface AdminOverview {
     leakage_verified_zero_overlap: boolean | null;
   };
 }
+
+export interface HealthStatus {
+  status: string;
+  database: string;
+  redis: string;
+  storage: string;
+  storage_backend: string;
+  model_loaded: boolean;
+  model_version: string | null;
+  supported_classes: number;
+  ml_runtime: {
+    loaded: boolean;
+    arch: string | null;
+    model_version: string | null;
+    runtime_backend: string | null;
+    supported_classes: number;
+    leaf_detector_mode: string | null;
+    severity_mode: string | null;
+  } | null;
+}

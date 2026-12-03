@@ -10,6 +10,8 @@ export function ReviewsPage() {
   const [total, setTotal] = useState(0);
   const [statusFilter, setStatusFilter] = useState("pending_review");
   const [maxConfidence, setMaxConfidence] = useState("");
+  const [submittedMaxConf, setSubmittedMaxConf] = useState("");
+  const [refreshTick, setRefreshTick] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -20,29 +22,12 @@ export function ReviewsPage() {
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  const loadQueue = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await api.getReviewQueue({
-        review_status: statusFilter,
-        max_confidence: maxConfidence ? Number(maxConfidence) : undefined,
-      });
-      setItems(res.items);
-      setTotal(res.total);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load review queue.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
     let active = true;
     api
       .getReviewQueue({
         review_status: statusFilter,
-        max_confidence: maxConfidence ? Number(maxConfidence) : undefined,
+        max_confidence: submittedMaxConf ? Number(submittedMaxConf) : undefined,
       })
       .then((res) => {
         if (!active) return;
@@ -59,8 +44,14 @@ export function ReviewsPage() {
     return () => {
       active = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter]);
+  }, [statusFilter, submittedMaxConf, refreshTick]);
+
+  const triggerFilter = () => {
+    setError(null);
+    setLoading(true);
+    setSubmittedMaxConf(maxConfidence);
+    setRefreshTick((n) => n + 1);
+  };
 
   useEffect(() => {
     let active = true;
@@ -114,7 +105,8 @@ export function ReviewsPage() {
         agronomist_notes: notes || undefined,
       });
       setSelected(null);
-      await loadQueue();
+      setLoading(true);
+      setRefreshTick((n) => n + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to submit expert review.");
     } finally {
@@ -139,7 +131,10 @@ export function ReviewsPage() {
           <select
             aria-label="Review status filter"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setLoading(true);
+              setStatusFilter(e.target.value);
+            }}
             className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
           >
             <option value="pending_review">{t("reviews.pending")}</option>
@@ -159,7 +154,7 @@ export function ReviewsPage() {
           />
           <button
             type="button"
-            onClick={() => void loadQueue()}
+            onClick={triggerFilter}
             className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
           >
             {t("history.search")}

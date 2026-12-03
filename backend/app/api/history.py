@@ -23,7 +23,10 @@ from backend.app.schemas.api_schemas import (
     RecommendationSchema,
     TopPredictionSchema,
 )
-from backend.app.services.recommendation_engine import get_recommendation
+from backend.app.services.recommendation_engine import (
+    get_recommendation,
+    normalize_lang,
+)
 from backend.app.services.security import CurrentUser, DbSession
 from backend.app.services.storage import storage_service
 
@@ -316,9 +319,7 @@ def get_history_detail(
 ) -> HistoryItemResponse:
     """Retrieve a single scan record with full recommendations, enforcing user ownership."""
     record = _get_owned_record(scan_id, current_user, db, allow_reviewer=True)
-    resolved_lang = (
-        lang or request.headers.get("Accept-Language", "en").split(",")[0].split("-")[0].lower()
-    )
+    resolved_lang = normalize_lang(lang or request.headers.get("Accept-Language"))
     return _serialize_record(record, include_recommendations=True, lang=resolved_lang)
 
 
@@ -361,9 +362,7 @@ def export_scan_pdf(
 ) -> Response:
     """Generate a branded Unicode PDF diagnostic report for a scan."""
     record = _get_owned_record(scan_id, current_user, db)
-    resolved_lang = (
-        lang or request.headers.get("Accept-Language", "en").split(",")[0].split("-")[0].lower()
-    )
+    resolved_lang = normalize_lang(lang or request.headers.get("Accept-Language"))
     rec = get_recommendation(record.label, lang=resolved_lang) if record.label else None
 
     pdf = FPDF()
@@ -556,28 +555,30 @@ def get_analytics(
     total_scans = int(summary_row.total_scans or 0)
     supported_scans = int(summary_row.supported_scans or 0)
 
-    crop_rows = db.execute(
-        select(PredictionRecord.crop, func.count(PredictionRecord.id).label("cnt"))
-        .where(*owner_filter, PredictionRecord.status == "predicted", PredictionRecord.crop.is_not(None))
-        .group_by(PredictionRecord.crop)
-        .order_by(desc("cnt"))
-    ).all()
-
-    disease_rows = db.execute(
+    crop_disease_rows = db.execute(
         select(
             PredictionRecord.crop,
             PredictionRecord.disease,
             func.count(PredictionRecord.id).label("cnt"),
         )
-        .where(
-            *owner_filter,
-            PredictionRecord.status == "predicted",
-            PredictionRecord.crop.is_not(None),
-            PredictionRecord.disease.is_not(None),
-        )
+        .where(*owner_filter, PredictionRecord.status == "predicted")
         .group_by(PredictionRecord.crop, PredictionRecord.disease)
         .order_by(desc("cnt"))
     ).all()
+
+    crop_totals: dict[str, int] = {}
+    by_disease: list[dict] = []
+    for row in crop_disease_rows:
+        cnt = int(row.cnt)
+        if row.crop is not None:
+            crop_totals[row.crop] = crop_totals.get(row.crop, 0) + cnt
+            if row.disease is not None:
+                by_disease.append({"name": f"{row.crop} — {row.disease}", "count": cnt})
+
+    by_crop = [
+        {"name": crop_name, "count": cnt}
+        for crop_name, cnt in sorted(crop_totals.items(), key=lambda x: x[1], reverse=True)
+    ]
 
     severity_rows = db.execute(
         select(PredictionRecord.severity_category, func.count(PredictionRecord.id).label("cnt"))
@@ -604,11 +605,8 @@ def get_analytics(
         healthy_count=int(summary_row.healthy_count or 0),
         diseased_count=int(summary_row.diseased_count or 0),
         average_confidence_pct=round(float(summary_row.avg_conf or 0.0), 2),
-        by_crop=[{"name": row.crop, "count": int(row.cnt)} for row in crop_rows],
-        by_disease=[
-            {"name": f"{row.crop} — {row.disease}", "count": int(row.cnt)}
-            for row in disease_rows
-        ],
+        by_crop=by_crop,
+        by_disease=by_disease,
         by_severity=[
             {"name": row.severity_category, "count": int(row.cnt)} for row in severity_rows
         ],

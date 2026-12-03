@@ -53,13 +53,22 @@ def categorize_severity(damage_pct: float) -> str:
     return "Severe"
 
 
+_SEVERITY_TRANSFORM = transforms.Compose(
+    [
+        transforms.Resize((256, 256)),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD),
+    ]
+)
+
+
 def _render_overlay_base64(
     rgb: np.ndarray,
     healthy_mask: np.ndarray,
     lesion_mask: np.ndarray,
 ) -> str:
     """Blend translucent green (healthy) and crimson/amber (lesion) segmentation masks onto leaf preview."""
-    overlay = rgb.astype(np.float32).copy()
+    overlay = rgb.astype(np.float32)
     healthy_only = healthy_mask & (~lesion_mask)
 
     overlay[healthy_only] = overlay[healthy_only] * 0.65 + np.array([22, 163, 74], dtype=np.float32) * 0.35
@@ -155,32 +164,26 @@ def estimate_leaf_severity(
 ) -> SeverityEstimate:
     """Estimate visible leaf damage via ONNX U-Net, PyTorch U-Net, or OpenCV HSV fallback."""
     img_size = 256
-    tf = transforms.Compose(
-        [
-            transforms.Resize((img_size, img_size)),
-            transforms.ToTensor(),
-            transforms.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD),
-        ]
-    )
+    rgb_img = image if image.mode == "RGB" else image.convert("RGB")
 
     onnx_sess = _get_unet_onnx(unet_path)
     if onnx_sess is not None:
-        tensor_np = tf(image.convert("RGB")).unsqueeze(0).numpy().astype(np.float32)
+        tensor_np = _SEVERITY_TRANSFORM(rgb_img).unsqueeze(0).numpy().astype(np.float32)
         logits = onnx_sess.run(["mask_logits"], {"image": tensor_np})[0][0]
         shifted = logits - np.max(logits, axis=0, keepdims=True)
         exp = np.exp(shifted)
         probs = exp / np.sum(exp, axis=0, keepdims=True)
-        est = _mask_probs_to_estimate(image, probs, img_size, method="learned_unet_onnx")
+        est = _mask_probs_to_estimate(rgb_img, probs, img_size, method="learned_unet_onnx")
         if est is not None:
             return est
 
     loaded_pt = _get_unet_pt(unet_path)
     if loaded_pt is not None:
         model, pt_size, device = loaded_pt
-        tensor = tf(image.convert("RGB")).unsqueeze(0).to(device)
+        tensor = _SEVERITY_TRANSFORM(rgb_img).unsqueeze(0).to(device)
         with torch.no_grad():
             probs = torch.softmax(model(tensor), dim=1).squeeze(0).cpu().numpy()
-        est = _mask_probs_to_estimate(image, probs, pt_size, method="learned_unet")
+        est = _mask_probs_to_estimate(rgb_img, probs, pt_size, method="learned_unet")
         if est is not None:
             return est
 

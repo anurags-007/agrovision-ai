@@ -653,19 +653,37 @@ def _normalize_lang(lang: str | None) -> str:
     return code if code in {"en", "hi", "mr"} else "en"
 
 
+_ACTIVE_LABELS_CACHE: dict[str, tuple[int, set[str]]] = {}
+
+
 def get_active_model_labels(metadata_path: Path | None = None) -> set[str] | None:
-    """Read active trained class labels dynamically from model_metadata.json."""
+    """Read active trained class labels dynamically (mtime-cached) from model_metadata.json."""
     path = metadata_path or Path(settings.model_metadata_path)
     if not path.exists():
         return None
     try:
+        stat = path.stat()
+        cache_key = str(path.resolve())
+        cached = _ACTIVE_LABELS_CACHE.get(cache_key)
+        if cached and cached[0] == stat.st_mtime_ns:
+            return cached[1]
         data = json.loads(path.read_text(encoding="utf-8"))
         labels = data.get("labels")
         if isinstance(labels, list) and labels:
-            return {str(lbl) for lbl in labels}
+            parsed = {str(lbl) for lbl in labels}
+            _ACTIVE_LABELS_CACHE[cache_key] = (stat.st_mtime_ns, parsed)
+            return parsed
     except (OSError, json.JSONDecodeError, ValueError):
         return None
     return None
+
+
+def normalize_lang(lang: str | None) -> str:
+    """Extract canonical supported language code ('en', 'hi', or 'mr')."""
+    if not lang:
+        return "en"
+    code = lang.split(",")[0].split(";")[0].strip().split("-")[0].lower()
+    return code if code in {"en", "hi", "mr"} else "en"
 
 
 def get_recommendation(
@@ -677,7 +695,7 @@ def get_recommendation(
     entry = RECOMMENDATION_KB.get(label)
     if entry is None:
         return None
-    norm_lang = _normalize_lang(lang)
+    norm_lang = normalize_lang(lang)
     merged = dict(entry)
     if norm_lang != "en":
         overlay = RECOMMENDATION_TRANSLATIONS.get(norm_lang, {}).get(label)
@@ -719,7 +737,7 @@ def list_supported_crops(
     active_labels: set[str] | None = None,
 ) -> list[dict]:
     """Group supported diseases by crop name, flagged against active trained weights."""
-    norm_lang = _normalize_lang(lang)
+    norm_lang = normalize_lang(lang)
     resolved_active = active_labels if active_labels is not None else get_active_model_labels()
     grouped: dict[str, dict] = {}
     for label, data in RECOMMENDATION_KB.items():

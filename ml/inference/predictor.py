@@ -161,6 +161,13 @@ class DiseasePredictor:
             )
         return logits_t.cpu().numpy(), feats_t.cpu().numpy()
 
+    @staticmethod
+    def _normalized_entropy(norm_dist: np.ndarray, num_classes: int) -> float:
+        eps = 1e-12
+        return -float(np.sum(norm_dist * np.log(np.clip(norm_dist, eps, 1.0)))) / math.log(
+            max(num_classes, 2)
+        )
+
     def _logits_to_probs(self, logits_np: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         scaled = logits_np / max(self.temperature, 0.25)
         if self.loss_mode == "multi_label":
@@ -225,10 +232,7 @@ class DiseasePredictor:
         primary_logits, primary_feats = self._run_batch(primary_tensor)
         probs_1, norm_1 = self._logits_to_probs(primary_logits[0])
         num_classes = len(self.labels)
-        eps = 1e-12
-        entropy_1 = -float(np.sum(norm_1 * np.log(np.clip(norm_1, eps, 1.0)))) / math.log(
-            max(num_classes, 2)
-        )
+        entropy_1 = self._normalized_entropy(norm_1, num_classes)
         max_p1 = float(np.max(probs_1))
 
         # Adaptive TTA: fast 1-view path when primary scan is already very confident & low-entropy
@@ -244,9 +248,7 @@ class DiseasePredictor:
         probs, norm_dist = self._logits_to_probs(final_logits)
         max_idx = int(np.argmax(probs))
         max_prob = float(probs[max_idx])
-        norm_entropy = -float(np.sum(norm_dist * np.log(np.clip(norm_dist, eps, 1.0)))) / math.log(
-            max(num_classes, 2)
-        )
+        norm_entropy = self._normalized_entropy(norm_dist, num_classes)
 
         top_k = min(3, num_classes)
         top_idxs = np.argsort(-probs)[:top_k].tolist()

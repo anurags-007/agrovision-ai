@@ -22,7 +22,10 @@ from backend.app.schemas.api_schemas import (
     SeveritySchema,
     TopPredictionSchema,
 )
-from backend.app.services.recommendation_engine import get_recommendation
+from backend.app.services.recommendation_engine import (
+    get_recommendation,
+    normalize_lang,
+)
 from backend.app.services.security import CurrentUser, DbSession, limiter
 from backend.app.services.storage import storage_service
 from ml.inference.predictor import DiseasePredictor
@@ -159,7 +162,7 @@ async def predict_disease(
             detail="Unable to process image at this time.",
         )
 
-    lang_header = request.headers.get("Accept-Language", "en").split(",")[0].split("-")[0].lower()
+    lang_header = normalize_lang(request.headers.get("Accept-Language"))
     recommendation = (
         get_recommendation(result.label, lang=lang_header)
         if result.is_supported and result.label

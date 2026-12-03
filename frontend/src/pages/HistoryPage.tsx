@@ -10,36 +10,19 @@ export function HistoryPage() {
   const [items, setItems] = useState<HistoryItem[]>([]);
   const [total, setTotal] = useState(0);
   const [query, setQuery] = useState("");
+  const [submittedQuery, setSubmittedQuery] = useState("");
+  const [refreshTick, setRefreshTick] = useState(0);
   const [cropFilter, setCropFilter] = useState("");
   const [healthFilter, setHealthFilter] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadHistory = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await api.getHistory({
-        q: query || undefined,
-        crop: cropFilter || undefined,
-        health: healthFilter || undefined,
-      });
-      setItems(res.items);
-      setTotal(res.total);
-      setSelectedIds([]);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load scan history.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
     let active = true;
     api
       .getHistory({
-        q: query || undefined,
+        q: submittedQuery || undefined,
         crop: cropFilter || undefined,
         health: healthFilter || undefined,
       })
@@ -59,8 +42,14 @@ export function HistoryPage() {
     return () => {
       active = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cropFilter, healthFilter]);
+  }, [cropFilter, healthFilter, submittedQuery, refreshTick]);
+
+  const triggerSearch = () => {
+    setError(null);
+    setLoading(true);
+    setSubmittedQuery(query);
+    setRefreshTick((n) => n + 1);
+  };
 
   const toggleSelect = (id: number) => {
     setSelectedIds((prev) =>
@@ -84,7 +73,8 @@ export function HistoryPage() {
     setError(null);
     try {
       await api.bulkDeleteHistory(selectedIds);
-      await loadHistory();
+      setLoading(true);
+      setRefreshTick((n) => n + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete selected scan records.");
     }
@@ -142,7 +132,7 @@ export function HistoryPage() {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && void loadHistory()}
+            onKeyDown={(e) => e.key === "Enter" && triggerSearch()}
             placeholder={t("history.searchPlaceholder")}
             className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-brand-500 focus:outline-none"
           />
@@ -150,7 +140,10 @@ export function HistoryPage() {
 
         <select
           value={cropFilter}
-          onChange={(e) => setCropFilter(e.target.value)}
+          onChange={(e) => {
+            setLoading(true);
+            setCropFilter(e.target.value);
+          }}
           className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
         >
           <option value="">{t("history.allCrops")}</option>
@@ -167,7 +160,10 @@ export function HistoryPage() {
 
         <select
           value={healthFilter}
-          onChange={(e) => setHealthFilter(e.target.value)}
+          onChange={(e) => {
+            setLoading(true);
+            setHealthFilter(e.target.value);
+          }}
           className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
         >
           <option value="">{t("history.allStatuses")}</option>
@@ -177,7 +173,7 @@ export function HistoryPage() {
 
         <button
           type="button"
-          onClick={() => void loadHistory()}
+          onClick={triggerSearch}
           className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
         >
           {t("history.search")}

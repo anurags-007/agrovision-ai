@@ -45,15 +45,11 @@ def compute_mahalanobis_distance(
     precision_matrix: np.ndarray,
 ) -> np.ndarray:
     """Compute minimum squared Mahalanobis distance from penultimate embeddings to class centroids."""
-    # features: (N, D), class_means: (C, D), precision_matrix: (D, D)
-    dists = []
-    for c in range(class_means.shape[0]):
-        diff = features - class_means[c : c + 1, :]
-        left = diff @ precision_matrix
-        md2 = np.sum(left * diff, axis=1)
-        dists.append(md2)
-    stacked = np.stack(dists, axis=1)
-    return np.min(stacked, axis=1)
+    # Vectorized (N, C, D) form avoids C Python loop iterations while keeping exact matmul arithmetic.
+    diff = features[:, None, :] - class_means[None, :, :]
+    left = diff @ precision_matrix
+    md2 = np.sum(left * diff, axis=-1)
+    return np.min(md2, axis=1)
 
 
 class FeatureOODDetector:
