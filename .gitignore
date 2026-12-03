@@ -12,6 +12,8 @@ __pycache__/
 # Environment & Secrets
 .env
 certs/
+kaggle.json
+.kaggle/
 
 # Large Model Weights & Binary Artifacts (metadata JSON & plots remain tracked)
 *.pt

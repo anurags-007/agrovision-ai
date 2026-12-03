@@ -61,7 +61,15 @@ def main() -> None:
     kaggle_bin = shutil.which("kaggle")
     kaggle_creds = Path.home() / ".kaggle" / "kaggle.json"
     if kaggle_bin and kaggle_creds.exists():
-        print("[launcher] Kaggle CLI credentials detected -> push notebooks/AgroVision_GPU_Train_Colab.ipynb")
+        creds = json.loads(kaggle_creds.read_text(encoding="utf-8"))
+        username = creds.get("username")
+        meta_file = ROOT_DIR / "notebooks" / "kernel-metadata.json"
+        if username and meta_file.exists():
+            kmeta = json.loads(meta_file.read_text(encoding="utf-8"))
+            if "YOUR_KAGGLE_USERNAME/" in str(kmeta.get("id", "")):
+                kmeta["id"] = f"{username}/agrovision-ai-gpu-training"
+                meta_file.write_text(json.dumps(kmeta, indent=2) + "\n", encoding="utf-8")
+        print("[launcher] Kaggle CLI credentials detected -> pushing notebooks/kernel-metadata.json")
         subprocess.run([kaggle_bin, "kernels", "push", "-p", str(ROOT_DIR / "notebooks")], check=True)
         return
 
