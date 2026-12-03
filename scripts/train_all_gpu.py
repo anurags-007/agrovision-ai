@@ -22,7 +22,9 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+import cv2
 import numpy as np
+import torch
 from PIL import Image
 
 from ml.dataset.download_dataset import assemble_raw_dataset
@@ -34,6 +36,96 @@ from ml.inference.predictor import DiseasePredictor
 from ml.training.train import train_model
 from ml.training.train_leaf_detector import train_leaf_detector
 from ml.training.train_severity import train_severity_unet
+
+
+def _prepare_default_leaf_negatives(neg_dir: Path, max_samples: int = 450) -> Path:
+    """Assemble non-leaf negative images from HF Background_without_leaves + diverse non-leaf textures."""
+    neg_dir.mkdir(parents=True, exist_ok=True)
+    saved = 0
+    try:
+        from datasets import load_dataset
+
+        ds = load_dataset(
+            "Project-AgML/Plant_leaf_diseases_dataset_classification",
+            split="train",
+            streaming=True,
+        )
+        lbl_feat = ds.features.get("label") if hasattr(ds, "features") else None
+        for row in ds:
+            lbl = row.get("label")
+            lbl_str = (
+                lbl_feat.int2str(lbl)
+                if lbl_feat is not None and hasattr(lbl_feat, "int2str") and isinstance(lbl, int)
+                else str(lbl)
+            )
+            if "background_without_leaves" in lbl_str.lower() and row.get("image") is not None:
+                row["image"].convert("RGB").save(neg_dir / f"bg_{saved:04d}.jpg", format="JPEG")
+                saved += 1
+                if saved >= 300:
+                    break
+    except (ImportError, OSError, RuntimeError, ValueError):
+        pass
+
+    rng = np.random.default_rng(42)
+    while saved < max_samples:
+        mode = saved % 4
+        arr = np.zeros((224, 224, 3), dtype=np.uint8)
+        if mode == 0:
+            arr[:] = rng.integers(15, 240, size=(1, 1, 3), dtype=np.uint8)
+        elif mode == 1:
+            arr[:, :112] = rng.integers(10, 240, size=(3,), dtype=np.uint8)
+            arr[:, 112:] = rng.integers(10, 240, size=(3,), dtype=np.uint8)
+        elif mode == 2:
+            arr = rng.integers(0, 255, size=(224, 224, 3), dtype=np.uint8)
+        else:
+            # Red/blue/grey geometric shapes unlikely to look like botanical green leaves
+            c = rng.integers(30, 230, size=(3,), dtype=np.uint8)
+            c[1] = min(int(c[1]), 60)
+            arr[:] = [235, 235, 235]
+            arr[40:180, 40:180] = c
+        Image.fromarray(arr).save(neg_dir / f"syn_neg_{saved:04d}.jpg", format="JPEG")
+        saved += 1
+    return neg_dir
+
+
+def _prepare_default_segmentation_pairs(
+    raw_dir: Path, distill_dir: Path, max_per_class: int = 24
+) -> tuple[Path, Path]:
+    """Distill paired leaf/lesion masks (0=bg, 1=healthy, 2=lesion) from real foliage for U-Net."""
+    img_dir = distill_dir / "images"
+    mask_dir = distill_dir / "masks"
+    img_dir.mkdir(parents=True, exist_ok=True)
+    mask_dir.mkdir(parents=True, exist_ok=True)
+    idx = 0
+    for cls_dir in sorted(p for p in raw_dir.iterdir() if p.is_dir()):
+        taken = 0
+        for img_path in sorted(cls_dir.iterdir()):
+            if img_path.suffix.lower() not in {".jpg", ".jpeg", ".png"}:
+                continue
+            try:
+                with Image.open(img_path) as im:
+                    rgb = np.array(im.convert("RGB").resize((256, 256), Image.Resampling.BILINEAR))
+            except (OSError, ValueError):
+                continue
+            hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
+            hue, sat, val = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
+            healthy = (hue >= 34) & (hue <= 88) & (sat >= 28) & (val >= 28) & (val <= 245)
+            lesion = ((hue >= 5) & (hue < 34) & (sat >= 30) & (val >= 20) & (val <= 245)) | (
+                (hue >= 10) & (hue <= 45) & (sat >= 20) & (val >= 15) & (val < 55)
+            )
+            leaf_px = int(np.count_nonzero(healthy | lesion))
+            if leaf_px < 4000 or leaf_px > int(256 * 256 * 0.90):
+                continue
+            mask = np.zeros((256, 256), dtype=np.uint8)
+            mask[healthy] = 1
+            mask[lesion] = 2
+            Image.fromarray(rgb).save(img_dir / f"seg_{idx:05d}.png")
+            Image.fromarray(mask).save(mask_dir / f"seg_{idx:05d}.png")
+            idx += 1
+            taken += 1
+            if taken >= max_per_class:
+                break
+    return img_dir, mask_dir
 
 
 def run_smoke_test() -> None:
@@ -206,6 +298,7 @@ def main() -> None:
             loss_mode="multi_label",
             scheduler_type="cosine",
             mixup_alpha=0.2,
+            num_workers=4 if torch.cuda.is_available() else 0,
         )
         ckpt = ROOT_DIR / summary["checkpoint_path"]
         report = evaluate_checkpoint(
@@ -239,13 +332,21 @@ def main() -> None:
         output_stats_path=save_dir / "ood_stats.npz",
     )
 
-    if args.neg_leaf_dir and args.neg_leaf_dir.exists():
+    neg_dir = args.neg_leaf_dir
+    if neg_dir is None or not neg_dir.exists():
+        neg_dir = _prepare_default_leaf_negatives(ROOT_DIR / "ml" / "dataset" / "_neg_leaf")
+    if neg_dir.exists():
         print("=== [5/6] Training Stage-1 binary Leaf Detector (+ ONNX) ===")
-        train_leaf_detector(raw_dir, args.neg_leaf_dir, save_dir / "leaf_detector.pt", epochs=8)
+        train_leaf_detector(raw_dir, neg_dir, save_dir / "leaf_detector.pt", epochs=6)
 
-    if args.seg_images and args.seg_masks:
+    seg_imgs, seg_masks = args.seg_images, args.seg_masks
+    if not (seg_imgs and seg_masks):
+        seg_imgs, seg_masks = _prepare_default_segmentation_pairs(
+            raw_dir, ROOT_DIR / "ml" / "dataset" / "_seg_distill"
+        )
+    if seg_imgs.exists() and seg_masks.exists():
         print("=== [5b/6] Training LeafLesionUNet segmentation model (+ ONNX) ===")
-        train_severity_unet(args.seg_images, args.seg_masks, save_dir / "severity_unet.pt", epochs=25)
+        train_severity_unet(seg_imgs, seg_masks, save_dir / "severity_unet.pt", epochs=12)
 
     print("=== [6/6] Exporting ONNX (FP32 + INT8) & TorchScript ===")
     export_checkpoint(best_ckpt, output_dir=save_dir)

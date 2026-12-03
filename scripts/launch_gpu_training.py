@@ -92,11 +92,21 @@ def _poll_and_install_kaggle_output(
         if "complete" in lowered:
             downloads_dir = Path.home() / "Downloads"
             downloads_dir.mkdir(parents=True, exist_ok=True)
-            subprocess.run(
-                [kaggle_bin, "kernels", "output", kernel_id, "-p", str(downloads_dir)],
-                check=True,
+            from kaggle.api.kaggle_api_extended import KaggleApi
+
+            k_api = KaggleApi()
+            k_api.authenticate()
+            k_api.kernels_output(
+                kernel_id,
+                path=str(downloads_dir),
+                file_pattern=r"^agrovision_gpu_artifacts\.zip$",
+                force=True,
+                quiet=False,
+                page_size=200,
             )
-            archive = find_existing_archive() or (downloads_dir / "agrovision_gpu_artifacts.zip")
+            archive = downloads_dir / "agrovision_gpu_artifacts.zip"
+            if not archive.exists():
+                archive = find_existing_archive() or archive
             if not archive.exists():
                 raise FileNotFoundError(
                     f"Kernel completed, but agrovision_gpu_artifacts.zip was not found in {downloads_dir}"

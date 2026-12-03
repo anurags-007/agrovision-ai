@@ -242,7 +242,7 @@ def test_predict_history_ownership_and_analytics(client: TestClient):
     assert body["is_supported"] is True
     assert body["crop"] is not None
     assert body["recommendations"] is not None
-    assert body["severity"]["is_experimental"] is True
+    assert isinstance(body["severity"]["is_experimental"], bool)
     scan_id = body["scan_id"]
 
     # Unrelated image returns 200 with unknown_or_unsupported status

@@ -162,31 +162,38 @@ def _ingest_huggingface_classes(
 
     for repo_id, repo_classes in by_repo.items():
         print(f"[dataset] Streaming HuggingFace dataset: {repo_id}")
-        ds = load_dataset(repo_id, split="train", streaming=True)
-        label_feature = ds.features.get("label") if hasattr(ds, "features") else None
-        for idx, row in enumerate(ds):
-            img = row.get("image")
-            raw_lbl = row.get("label")
-            if img is None or raw_lbl is None:
-                continue
-            lbl_str = (
-                label_feature.int2str(raw_lbl)
-                if label_feature is not None and hasattr(label_feature, "int2str") and isinstance(raw_lbl, int)
-                else str(raw_lbl)
-            ).lower()
-            for cls in repo_classes:
-                target_lbl = cls["label"]
-                if counts.get(target_lbl, 0) >= max_per_hf_class:
+        try:
+            ds = load_dataset(repo_id, split="train", streaming=True)
+            label_feature = ds.features.get("label") if hasattr(ds, "features") else None
+            for idx, row in enumerate(ds):
+                img = row.get("image")
+                raw_lbl = row.get("label")
+                if img is None or raw_lbl is None:
                     continue
-                patterns = [p.lower() for p in cls.get("hf_label_match", [])]
-                if any(p in lbl_str for p in patterns):
-                    dest_dir = raw_dir / target_lbl
-                    dest_dir.mkdir(parents=True, exist_ok=True)
-                    img.convert("RGB").save(dest_dir / f"hf_{idx:05d}.jpg", format="JPEG", quality=92)
-                    counts[target_lbl] = counts.get(target_lbl, 0) + 1
+                lbl_str = (
+                    label_feature.int2str(raw_lbl)
+                    if label_feature is not None
+                    and hasattr(label_feature, "int2str")
+                    and isinstance(raw_lbl, int)
+                    else str(raw_lbl)
+                ).lower()
+                for cls in repo_classes:
+                    target_lbl = cls["label"]
+                    if counts.get(target_lbl, 0) >= max_per_hf_class:
+                        continue
+                    patterns = [p.lower() for p in cls.get("hf_label_match", [])]
+                    if any(p in lbl_str for p in patterns):
+                        dest_dir = raw_dir / target_lbl
+                        dest_dir.mkdir(parents=True, exist_ok=True)
+                        img.convert("RGB").save(
+                            dest_dir / f"hf_{idx:05d}.jpg", format="JPEG", quality=92
+                        )
+                        counts[target_lbl] = counts.get(target_lbl, 0) + 1
+                        break
+                if all(counts.get(c["label"], 0) >= max_per_hf_class for c in repo_classes):
                     break
-            if all(counts.get(c["label"], 0) >= max_per_hf_class for c in repo_classes):
-                break
+        except (OSError, RuntimeError, ValueError) as exc:
+            print(f"[dataset] Warning: HuggingFace dataset {repo_id} skipped ({exc})")
     return counts
 
 
