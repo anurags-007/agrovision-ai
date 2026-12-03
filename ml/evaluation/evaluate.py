@@ -115,8 +115,9 @@ def evaluate_checkpoint(
     val_ds = ManifestImageDataset(manifest_path, "val", label_to_idx, transform=eval_tf)
     test_ds = ManifestImageDataset(manifest_path, "test", label_to_idx, transform=eval_tf)
 
-    val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False)
-    test_loader = DataLoader(test_ds, batch_size=batch_size, shuffle=False)
+    num_workers = 4 if torch.cuda.is_available() else 0
+    val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, num_workers=num_workers)
+    test_loader = DataLoader(test_ds, batch_size=batch_size, shuffle=False, num_workers=num_workers)
 
     val_logits, val_targets = collect_logits(model, val_loader, device)
     temperature = fit_temperature(val_logits, val_targets)
@@ -146,7 +147,12 @@ def evaluate_checkpoint(
 
     cm = confusion_matrix(y_true, y_pred, labels=list(range(len(labels))))
     cls_report = classification_report(
-        y_true, y_pred, target_names=labels, output_dict=True, zero_division=0
+        y_true,
+        y_pred,
+        labels=list(range(len(labels))),
+        target_names=labels,
+        output_dict=True,
+        zero_division=0,
     )
 
     per_class = {}
@@ -194,6 +200,7 @@ def evaluate_checkpoint(
         metadata = {
             "model_version": f"{arch}-v1.0.0",
             "arch": arch,
+            "loss_mode": ckpt.get("loss_mode", "single_label"),
             "checkpoint_path": report["checkpoint"],
             "image_size": img_size,
             "temperature": temperature,

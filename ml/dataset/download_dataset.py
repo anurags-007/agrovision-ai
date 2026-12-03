@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import shutil
 import subprocess
 import urllib.parse
 import urllib.request
+import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+
+from PIL import Image
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG = ROOT_DIR / "ml" / "dataset" / "class_config.json"
@@ -139,10 +143,73 @@ def _extract_plantdoc_blobs(
     return extracted
 
 
+def _ingest_hf_zip_fallback(
+    repo_id: str,
+    repo_classes: list[dict],
+    raw_dir: Path,
+    cache_dir: Path | None,
+    counts: dict[str, int],
+    max_per_hf_class: int,
+) -> bool:
+    """Download and extract zip-backed HuggingFace image repos (e.g. musfiqurtuhin/BCDD) without streaming."""
+    try:
+        api_url = f"https://huggingface.co/api/datasets/{repo_id}/tree/main"
+        with urllib.request.urlopen(api_url, timeout=20) as resp:
+            tree = json.loads(resp.read().decode("utf-8"))
+    except (OSError, ValueError, TimeoutError):
+        return False
+
+    zip_entries = [item["path"] for item in tree if str(item.get("path", "")).lower().endswith(".zip")]
+    if not zip_entries:
+        return False
+
+    zip_rel = zip_entries[0]
+    zip_url = f"https://huggingface.co/datasets/{repo_id}/resolve/main/{urllib.parse.quote(zip_rel)}"
+    zip_dest_dir = cache_dir if cache_dir is not None else raw_dir
+    zip_dest_dir.mkdir(parents=True, exist_ok=True)
+    zip_local = zip_dest_dir / f"hf_{repo_id.replace('/', '_')}_{Path(zip_rel).name}"
+
+    if not zip_local.exists():
+        print(f"[dataset] Downloading HuggingFace zip archive: {zip_url}")
+        urllib.request.urlretrieve(zip_url, zip_local)
+
+    extracted_any = False
+    with zipfile.ZipFile(zip_local, "r") as zf:
+        for idx, member in enumerate(zf.infolist()):
+            if member.is_dir():
+                continue
+            member_path = Path(member.filename)
+            if member_path.suffix.lower() not in IMAGE_EXTENSIONS:
+                continue
+            lbl_str = member_path.parent.name.lower()
+            for cls in repo_classes:
+                target_lbl = cls["label"]
+                if counts.get(target_lbl, 0) >= max_per_hf_class:
+                    continue
+                patterns = [p.lower() for p in cls.get("hf_label_match", [])]
+                if any(p in lbl_str for p in patterns):
+                    dest_dir = raw_dir / target_lbl
+                    dest_dir.mkdir(parents=True, exist_ok=True)
+                    try:
+                        with Image.open(io.BytesIO(zf.read(member))) as im:
+                            im.convert("RGB").save(
+                                dest_dir / f"hf_zip_{idx:05d}.jpg", format="JPEG", quality=92
+                            )
+                        counts[target_lbl] = counts.get(target_lbl, 0) + 1
+                        extracted_any = True
+                    except (OSError, ValueError):
+                        pass
+                    break
+            if all(counts.get(c["label"], 0) >= max_per_hf_class for c in repo_classes):
+                break
+    return extracted_any
+
+
 def _ingest_huggingface_classes(
     classes: list[dict],
     raw_dir: Path,
     max_per_hf_class: int = 800,
+    cache_dir: Path | None = None,
 ) -> dict[str, int]:
     """Stream Rice, Wheat, and Cotton leaf images from HuggingFace Hub datasets when enabled."""
     hf_classes = [c for c in classes if c.get("hf_dataset")]
@@ -150,50 +217,62 @@ def _ingest_huggingface_classes(
     if not hf_classes:
         return counts
 
-    try:
-        from datasets import load_dataset
-    except ImportError:
-        print("[dataset] 'datasets' package not installed; skipping HuggingFace dataset download.")
-        return counts
-
     by_repo: dict[str, list[dict]] = {}
     for cls in hf_classes:
         by_repo.setdefault(cls["hf_dataset"], []).append(cls)
 
+    try:
+        from datasets import load_dataset
+    except ImportError:
+        load_dataset = None  # type: ignore[assignment]
+
     for repo_id, repo_classes in by_repo.items():
         print(f"[dataset] Streaming HuggingFace dataset: {repo_id}")
-        try:
-            ds = load_dataset(repo_id, split="train", streaming=True)
-            label_feature = ds.features.get("label") if hasattr(ds, "features") else None
-            for idx, row in enumerate(ds):
-                img = row.get("image")
-                raw_lbl = row.get("label")
-                if img is None or raw_lbl is None:
-                    continue
-                lbl_str = (
-                    label_feature.int2str(raw_lbl)
-                    if label_feature is not None
-                    and hasattr(label_feature, "int2str")
-                    and isinstance(raw_lbl, int)
-                    else str(raw_lbl)
-                ).lower()
-                for cls in repo_classes:
-                    target_lbl = cls["label"]
-                    if counts.get(target_lbl, 0) >= max_per_hf_class:
+        stream_ok = False
+        if load_dataset is not None:
+            try:
+                ds = load_dataset(repo_id, split="train", streaming=True)
+                label_feature = ds.features.get("label") if hasattr(ds, "features") else None
+                for idx, row in enumerate(ds):
+                    img = row.get("image")
+                    raw_lbl = row.get("label")
+                    if img is None or raw_lbl is None:
                         continue
-                    patterns = [p.lower() for p in cls.get("hf_label_match", [])]
-                    if any(p in lbl_str for p in patterns):
-                        dest_dir = raw_dir / target_lbl
-                        dest_dir.mkdir(parents=True, exist_ok=True)
-                        img.convert("RGB").save(
-                            dest_dir / f"hf_{idx:05d}.jpg", format="JPEG", quality=92
-                        )
-                        counts[target_lbl] = counts.get(target_lbl, 0) + 1
+                    lbl_str = (
+                        label_feature.int2str(raw_lbl)
+                        if label_feature is not None
+                        and hasattr(label_feature, "int2str")
+                        and isinstance(raw_lbl, int)
+                        else str(raw_lbl)
+                    ).lower()
+                    for cls in repo_classes:
+                        target_lbl = cls["label"]
+                        if counts.get(target_lbl, 0) >= max_per_hf_class:
+                            continue
+                        patterns = [p.lower() for p in cls.get("hf_label_match", [])]
+                        if any(p in lbl_str for p in patterns):
+                            dest_dir = raw_dir / target_lbl
+                            dest_dir.mkdir(parents=True, exist_ok=True)
+                            img.convert("RGB").save(
+                                dest_dir / f"hf_{idx:05d}.jpg", format="JPEG", quality=92
+                            )
+                            counts[target_lbl] = counts.get(target_lbl, 0) + 1
+                            break
+                    if all(counts.get(c["label"], 0) >= max_per_hf_class for c in repo_classes):
                         break
-                if all(counts.get(c["label"], 0) >= max_per_hf_class for c in repo_classes):
-                    break
-        except (OSError, RuntimeError, ValueError) as exc:
-            print(f"[dataset] Warning: HuggingFace dataset {repo_id} skipped ({exc})")
+                stream_ok = any(counts.get(c["label"], 0) > 0 for c in repo_classes)
+            except (OSError, RuntimeError, ValueError) as exc:
+                print(f"[dataset] Streaming fallback for {repo_id} ({exc})")
+
+        if not stream_ok and not _ingest_hf_zip_fallback(
+            repo_id=repo_id,
+            repo_classes=repo_classes,
+            raw_dir=raw_dir,
+            cache_dir=cache_dir,
+            counts=counts,
+            max_per_hf_class=max_per_hf_class,
+        ):
+            print(f"[dataset] Warning: HuggingFace dataset {repo_id} yielded no matching samples.")
     return counts
 
 
@@ -269,11 +348,14 @@ def assemble_raw_dataset(
         )
 
     if include_huggingface:
-        hf_counts = _ingest_huggingface_classes(classes, raw_dir)
+        hf_counts = _ingest_huggingface_classes(classes, raw_dir, cache_dir=cache_dir)
         for lbl, hf_cnt in hf_counts.items():
             if lbl in summary:
                 summary[lbl]["huggingface"] = hf_cnt
                 summary[lbl]["total"] += hf_cnt
+                print(
+                    f"[dataset] +HF {lbl}: HuggingFace={hf_cnt}, Total={summary[lbl]['total']}"
+                )
 
     if include_ood_crops and ood_dir is not None:
         if ood_dir.exists():

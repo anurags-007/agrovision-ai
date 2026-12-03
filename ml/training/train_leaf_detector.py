@@ -48,8 +48,13 @@ def train_leaf_detector(
     if not pos_files or not neg_files:
         raise ValueError("Both positive leaf and negative non-leaf directories must contain images.")
 
+    rng = random.Random(42)
+    if len(pos_files) > max(len(neg_files) * 4, 1800):
+        rng.shuffle(pos_files)
+        pos_files = pos_files[: max(len(neg_files) * 4, 1800)]
+
     all_samples = [(p, 1) for p in pos_files] + [(p, 0) for p in neg_files]
-    random.Random(42).shuffle(all_samples)
+    rng.shuffle(all_samples)
     split_idx = int(len(all_samples) * 0.85)
     train_ds = BinaryLeafDataset(all_samples[:split_idx], get_train_transforms(224))
     val_ds = BinaryLeafDataset(all_samples[split_idx:], get_eval_transforms(224))
@@ -57,10 +62,30 @@ def train_leaf_detector(
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = build_model("mobilenet_v3_small", num_classes=2, pretrained=pretrained).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
-    criterion = nn.CrossEntropyLoss()
+    n_pos = max(len(pos_files), 1)
+    n_neg = max(len(neg_files), 1)
+    class_weights = torch.tensor(
+        [(n_pos + n_neg) / (2.0 * n_neg), (n_pos + n_neg) / (2.0 * n_pos)],
+        dtype=torch.float32,
+        device=device,
+    )
+    criterion = nn.CrossEntropyLoss(weight=class_weights)
 
-    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True)
-    val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False)
+    num_workers = 4 if torch.cuda.is_available() else 0
+    train_loader = DataLoader(
+        train_ds,
+        batch_size=batch_size,
+        shuffle=True,
+        num_workers=num_workers,
+        pin_memory=torch.cuda.is_available(),
+    )
+    val_loader = DataLoader(
+        val_ds,
+        batch_size=batch_size,
+        shuffle=False,
+        num_workers=num_workers,
+        pin_memory=torch.cuda.is_available(),
+    )
 
     best_acc = 0.0
     for epoch in range(1, epochs + 1):

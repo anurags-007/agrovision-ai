@@ -260,7 +260,7 @@ def main() -> None:
     save_dir = ROOT_DIR / "ml" / "saved_models"
 
     print("=== [1/6] Downloading full datasets + OOD crops ===")
-    assemble_raw_dataset(
+    dataset_summary = assemble_raw_dataset(
         config_path=args.config,
         raw_dir=raw_dir,
         cache_dir=cache_dir,
@@ -270,6 +270,9 @@ def main() -> None:
         ood_dir=ood_dir,
         include_huggingface=args.include_huggingface,
     )
+    empty_classes = [lbl for lbl, stats in dataset_summary.items() if stats.get("total", 0) == 0]
+    if empty_classes:
+        raise RuntimeError(f"Aborted: the following configured classes have 0 images: {empty_classes}")
 
     print("=== [2/6] Preparing 100% leakage-free splits (--max-per-class 0) ===")
     prepare_splits(

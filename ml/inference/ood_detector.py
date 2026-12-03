@@ -140,9 +140,10 @@ def fit_and_benchmark_ood(
     val_ds = ManifestImageDataset(manifest_path, "val", label_to_idx, transform=eval_tf)
     test_ds = ManifestImageDataset(manifest_path, "test", label_to_idx, transform=eval_tf)
 
-    train_loader = DataLoader(train_ds, batch_size=64, shuffle=False)
-    val_loader = DataLoader(val_ds, batch_size=64, shuffle=False)
-    test_loader = DataLoader(test_ds, batch_size=64, shuffle=False)
+    num_workers = 4 if torch.cuda.is_available() else 0
+    train_loader = DataLoader(train_ds, batch_size=64, shuffle=False, num_workers=num_workers)
+    val_loader = DataLoader(val_ds, batch_size=64, shuffle=False, num_workers=num_workers)
+    test_loader = DataLoader(test_ds, batch_size=64, shuffle=False, num_workers=num_workers)
 
     _, train_feats, train_y = _collect_embeddings(model, arch, train_loader, device)
     val_logits, val_feats, _ = _collect_embeddings(model, arch, val_loader, device)

@@ -59,6 +59,7 @@ def run_epoch(
     loss_mode: str = "single_label",
     optimizer: torch.optim.Optimizer | None = None,
     mixup_alpha: float = 0.0,
+    scaler: torch.amp.GradScaler | None = None,
 ) -> tuple[float, float]:
     """Run one training or evaluation epoch, returning (avg_loss, top1_accuracy)."""
     is_train = optimizer is not None
@@ -67,37 +68,46 @@ def run_epoch(
     total_loss = 0.0
     correct = 0
     total = 0
+    use_amp = device.type == "cuda"
 
     context = torch.enable_grad() if is_train else torch.no_grad()
     with context:
         for inputs, targets in loader:
-            inputs = inputs.to(device)
-            targets = targets.to(device)
+            inputs = inputs.to(device, non_blocking=True)
+            targets = targets.to(device, non_blocking=True)
 
             if is_train and optimizer is not None:
                 optimizer.zero_grad(set_to_none=True)
 
-            if loss_mode == "multi_label":
-                targets_onehot = F.one_hot(targets, num_classes=num_classes).float()
-                if is_train and mixup_alpha > 0.0:
-                    inputs, targets_onehot = _apply_mixup(inputs, targets_onehot, mixup_alpha)
-                logits = model(inputs)
-                loss = criterion(logits, targets_onehot)
-            else:
-                if is_train and mixup_alpha > 0.0:
+            with torch.amp.autocast("cuda", enabled=use_amp):
+                if loss_mode == "multi_label":
                     targets_onehot = F.one_hot(targets, num_classes=num_classes).float()
-                    inputs, mixed_y = _apply_mixup(inputs, targets_onehot, mixup_alpha)
+                    if is_train and mixup_alpha > 0.0:
+                        inputs, targets_onehot = _apply_mixup(inputs, targets_onehot, mixup_alpha)
                     logits = model(inputs)
-                    log_probs = F.log_softmax(logits, dim=1)
-                    loss = -(mixed_y * log_probs).sum(dim=1).mean()
+                    loss = criterion(logits, targets_onehot)
                 else:
-                    logits = model(inputs)
-                    loss = criterion(logits, targets)
+                    if is_train and mixup_alpha > 0.0:
+                        targets_onehot = F.one_hot(targets, num_classes=num_classes).float()
+                        inputs, mixed_y = _apply_mixup(inputs, targets_onehot, mixup_alpha)
+                        logits = model(inputs)
+                        log_probs = F.log_softmax(logits, dim=1)
+                        loss = -(mixed_y * log_probs).sum(dim=1).mean()
+                    else:
+                        logits = model(inputs)
+                        loss = criterion(logits, targets)
 
             if is_train and optimizer is not None:
-                loss.backward()
-                torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=2.0)
-                optimizer.step()
+                if scaler is not None and scaler.is_enabled():
+                    scaler.scale(loss).backward()
+                    scaler.unscale_(optimizer)
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=2.0)
+                    scaler.step(optimizer)
+                    scaler.update()
+                else:
+                    loss.backward()
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=2.0)
+                    optimizer.step()
 
             batch_size = targets.size(0)
             total_loss += loss.item() * batch_size
@@ -157,6 +167,7 @@ def train_model(
         shuffle=True,
         num_workers=num_workers,
         pin_memory=torch.cuda.is_available(),
+        persistent_workers=num_workers > 0,
     )
     val_loader = DataLoader(
         val_ds,
@@ -164,6 +175,7 @@ def train_model(
         shuffle=False,
         num_workers=num_workers,
         pin_memory=torch.cuda.is_available(),
+        persistent_workers=num_workers > 0,
     )
 
     freeze_initial = arch != "baseline_cnn" and pretrained and unfreeze_epoch > 0
@@ -198,6 +210,7 @@ def train_model(
         )
 
     scheduler = _make_scheduler(optimizer, epochs)
+    scaler = torch.amp.GradScaler("cuda", enabled=device.type == "cuda")
     ckpt_name = "best_baseline_cnn.pt" if arch == "baseline_cnn" else f"best_{arch}.pt"
     ckpt_path = save_dir / ckpt_name
 
@@ -231,6 +244,7 @@ def train_model(
             loss_mode=loss_mode,
             optimizer=optimizer,
             mixup_alpha=mixup_alpha,
+            scaler=scaler,
         )
         val_loss, val_acc = run_epoch(
             model,

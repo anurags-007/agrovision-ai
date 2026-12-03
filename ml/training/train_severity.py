@@ -64,8 +64,21 @@ def train_severity_unet(
     n_val = max(1, int(len(ds) * 0.2))
     train_ds, val_ds = torch.utils.data.random_split(ds, [len(ds) - n_val, n_val])
 
-    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True)
-    val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False)
+    num_workers = 4 if torch.cuda.is_available() else 0
+    train_loader = DataLoader(
+        train_ds,
+        batch_size=batch_size,
+        shuffle=True,
+        num_workers=num_workers,
+        pin_memory=torch.cuda.is_available(),
+    )
+    val_loader = DataLoader(
+        val_ds,
+        batch_size=batch_size,
+        shuffle=False,
+        num_workers=num_workers,
+        pin_memory=torch.cuda.is_available(),
+    )
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = LeafLesionUNet(num_classes=3, pretrained_encoder=pretrained_encoder).to(device)
