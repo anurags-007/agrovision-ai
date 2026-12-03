@@ -75,7 +75,12 @@ def install_weights_archive(
         from backend.app.main import app
 
         prev_meta = settings.model_metadata_path
+        prev_model = settings.model_path
         settings.model_metadata_path = str(meta_path)
+        if metadata.get("checkpoint_path"):
+            ckpt_name = Path(metadata["checkpoint_path"]).name
+            if (target_resolved / ckpt_name).exists():
+                settings.model_path = str(target_resolved / ckpt_name)
         reset_predictor_cache()
         try:
             with TestClient(app) as tc:
@@ -85,6 +90,7 @@ def install_weights_archive(
                 summary["active_crops_count"] = len(crops.json()) if crops.status_code == 200 else 0
         finally:
             settings.model_metadata_path = prev_meta
+            settings.model_path = prev_model
             reset_predictor_cache()
 
     return summary
@@ -95,10 +101,20 @@ def main() -> None:
         description="Install GPU-trained AgroVision AI artifacts zip and verify live wiring."
     )
     parser.add_argument("--zip-path", type=Path, required=True, help="Path to artifacts .zip")
+    parser.add_argument(
+        "--target-dir",
+        type=Path,
+        default=SAVED_MODELS_DIR,
+        help="Destination directory for extracted weights (default: ml/saved_models)",
+    )
     parser.add_argument("--no-verify", action="store_true", help="Skip live predictor/API checks")
     args = parser.parse_args()
 
-    res = install_weights_archive(args.zip_path, verify_predictor=not args.no_verify)
+    res = install_weights_archive(
+        args.zip_path,
+        target_dir=args.target_dir,
+        verify_predictor=not args.no_verify,
+    )
     print(json.dumps(res, indent=2))
 
 

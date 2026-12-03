@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import random
 from pathlib import Path
 
 import torch
@@ -48,6 +49,7 @@ def train_leaf_detector(
         raise ValueError("Both positive leaf and negative non-leaf directories must contain images.")
 
     all_samples = [(p, 1) for p in pos_files] + [(p, 0) for p in neg_files]
+    random.Random(42).shuffle(all_samples)
     split_idx = int(len(all_samples) * 0.85)
     train_ds = BinaryLeafDataset(all_samples[:split_idx], get_train_transforms(224))
     val_ds = BinaryLeafDataset(all_samples[split_idx:], get_eval_transforms(224))
