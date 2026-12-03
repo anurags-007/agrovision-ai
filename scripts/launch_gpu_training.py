@@ -1,11 +1,13 @@
-"""One-click autonomous launcher for GPU training, Kaggle dispatch, or artifact archive installation."""
+"""One-click autonomous launcher for GPU training, Kaggle dispatch, kernel polling/fetch, and artifact install."""
 
 from __future__ import annotations
 
+import argparse
 import json
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
@@ -27,10 +29,109 @@ def find_existing_archive() -> Path | None:
     return None
 
 
+def ensure_kaggle_credentials() -> tuple[Path, str] | None:
+    """Locate kaggle.json in ~/.kaggle, workspace root, or Downloads and normalize to ~/.kaggle/kaggle.json."""
+    dot_dir = Path.home() / ".kaggle"
+    dest = dot_dir / "kaggle.json"
+    if not dest.exists():
+        search_candidates = [
+            *sorted(ROOT_DIR.glob("kaggle*.json")),
+            *sorted((Path.home() / "Downloads").glob("kaggle*.json")),
+        ]
+        for candidate in search_candidates:
+            try:
+                parsed = json.loads(candidate.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError, ValueError):
+                continue
+            if parsed.get("username") and parsed.get("key"):
+                dot_dir.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(candidate), str(dest))
+                break
+
+    if not dest.exists():
+        return None
+    try:
+        creds = json.loads(dest.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, ValueError):
+        return None
+    username = creds.get("username")
+    if not username or not creds.get("key"):
+        return None
+    return dest, str(username)
+
+
+def _sync_kernel_metadata(username: str) -> str:
+    meta_file = ROOT_DIR / "notebooks" / "kernel-metadata.json"
+    kernel_id = f"{username}/agrovision-ai-gpu-training"
+    if meta_file.exists():
+        kmeta = json.loads(meta_file.read_text(encoding="utf-8"))
+        if str(kmeta.get("id", "")) != kernel_id:
+            kmeta["id"] = kernel_id
+            meta_file.write_text(json.dumps(kmeta, indent=2) + "\n", encoding="utf-8")
+    return kernel_id
+
+
+def _poll_and_install_kaggle_output(
+    kaggle_bin: str,
+    kernel_id: str,
+    timeout_minutes: int = 180,
+    poll_seconds: int = 30,
+) -> None:
+    deadline = time.time() + timeout_minutes * 60
+    print(f"[launcher] Polling Kaggle kernel status for {kernel_id}...")
+    while time.time() < deadline:
+        proc = subprocess.run(
+            [kaggle_bin, "kernels", "status", kernel_id],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        out = (proc.stdout + proc.stderr).strip()
+        print(f"[kaggle status] {out}")
+        lowered = out.lower()
+        if "complete" in lowered:
+            downloads_dir = Path.home() / "Downloads"
+            downloads_dir.mkdir(parents=True, exist_ok=True)
+            subprocess.run(
+                [kaggle_bin, "kernels", "output", kernel_id, "-p", str(downloads_dir)],
+                check=True,
+            )
+            archive = find_existing_archive() or (downloads_dir / "agrovision_gpu_artifacts.zip")
+            if not archive.exists():
+                raise FileNotFoundError(
+                    f"Kernel completed, but agrovision_gpu_artifacts.zip was not found in {downloads_dir}"
+                )
+            subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT_DIR / "scripts" / "install_trained_weights.py"),
+                    "--zip-path",
+                    str(archive),
+                ],
+                check=True,
+            )
+            return
+        if "error" in lowered or "cancel" in lowered:
+            raise RuntimeError(f"Kaggle kernel failed or was cancelled: {out}")
+        time.sleep(poll_seconds)
+    raise TimeoutError(f"Timed out waiting for Kaggle kernel {kernel_id} after {timeout_minutes}m.")
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Autonomous GPU training / Kaggle kernel launcher.")
+    parser.add_argument(
+        "--fetch",
+        "--wait",
+        dest="fetch",
+        action="store_true",
+        help="Poll pushed Kaggle kernel until completion, download artifacts, and install weights.",
+    )
+    parser.add_argument("--timeout-minutes", type=int, default=180)
+    args = parser.parse_args()
+
     import torch
 
-    if torch.cuda.is_available():
+    if torch.cuda.is_available() and not args.fetch:
         print("[launcher] CUDA GPU detected -> executing scripts/train_all_gpu.py locally")
         subprocess.run(
             [
@@ -44,33 +145,37 @@ def main() -> None:
         )
         return
 
-    archive = find_existing_archive()
-    if archive is not None:
-        print(f"[launcher] Found exported archive {archive} -> installing via install_trained_weights.py")
-        subprocess.run(
-            [
-                sys.executable,
-                str(ROOT_DIR / "scripts" / "install_trained_weights.py"),
-                "--zip-path",
-                str(archive),
-            ],
-            check=True,
-        )
-        return
+    if not args.fetch:
+        archive = find_existing_archive()
+        if archive is not None:
+            print(f"[launcher] Found exported archive {archive} -> installing via install_trained_weights.py")
+            subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT_DIR / "scripts" / "install_trained_weights.py"),
+                    "--zip-path",
+                    str(archive),
+                ],
+                check=True,
+            )
+            return
 
     kaggle_bin = shutil.which("kaggle")
-    kaggle_creds = Path.home() / ".kaggle" / "kaggle.json"
-    if kaggle_bin and kaggle_creds.exists():
-        creds = json.loads(kaggle_creds.read_text(encoding="utf-8"))
-        username = creds.get("username")
-        meta_file = ROOT_DIR / "notebooks" / "kernel-metadata.json"
-        if username and meta_file.exists():
-            kmeta = json.loads(meta_file.read_text(encoding="utf-8"))
-            if "YOUR_KAGGLE_USERNAME/" in str(kmeta.get("id", "")):
-                kmeta["id"] = f"{username}/agrovision-ai-gpu-training"
-                meta_file.write_text(json.dumps(kmeta, indent=2) + "\n", encoding="utf-8")
-        print("[launcher] Kaggle CLI credentials detected -> pushing notebooks/kernel-metadata.json")
+    creds_info = ensure_kaggle_credentials()
+    if kaggle_bin and creds_info is not None:
+        _, username = creds_info
+        kernel_id = _sync_kernel_metadata(username)
+        if args.fetch:
+            _poll_and_install_kaggle_output(
+                kaggle_bin, kernel_id, timeout_minutes=args.timeout_minutes
+            )
+            return
+        print(f"[launcher] Kaggle credentials verified for {username} -> pushing {kernel_id}")
         subprocess.run([kaggle_bin, "kernels", "push", "-p", str(ROOT_DIR / "notebooks")], check=True)
+        print(
+            "[launcher] Pushed! Monitor or fetch outputs with: "
+            "python scripts/launch_gpu_training.py --fetch"
+        )
         return
 
     meta_path = ROOT_DIR / "ml" / "saved_models" / "model_metadata.json"
