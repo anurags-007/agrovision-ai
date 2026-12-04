@@ -170,7 +170,7 @@ class DiseasePredictor:
 
     def _logits_to_probs(self, logits_np: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         scaled = logits_np / max(self.temperature, 0.25)
-        if self.loss_mode == "multi_label":
+        if self.loss_mode in {"multi_label", "focal_multi_label"}:
             probs = 1.0 / (1.0 + np.exp(-scaled))
             norm_dist = probs / np.maximum(probs.sum(), 1e-8)
         else:
@@ -269,7 +269,9 @@ class DiseasePredictor:
             )
 
         co_infections = []
-        secondary_threshold = 0.35 if self.loss_mode == "multi_label" else 0.22
+        secondary_threshold = (
+            0.35 if self.loss_mode in {"multi_label", "focal_multi_label"} else 0.22
+        )
         for rank_idx, pred_item in enumerate(top_predictions):
             if (
                 rank_idx > 0

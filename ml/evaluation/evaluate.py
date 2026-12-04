@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 from pathlib import Path
 
@@ -138,6 +139,21 @@ def evaluate_checkpoint(
     f1_macro = float(f1_score(y_true, y_pred, average="macro", zero_division=0))
     f1_weighted = float(f1_score(y_true, y_pred, average="weighted", zero_division=0))
 
+    # Field-split accuracy & macro F1 (non-PlantVillage test samples)
+    field_flags: list[bool] = []
+    with manifest_path.open("r", encoding="utf-8") as mf:
+        for row in csv.DictReader(mf):
+            if row["split"] == "test" and row["label"] in label_to_idx:
+                field_flags.append(row.get("source", "plantvillage") != "plantvillage")
+    field_mask = np.asarray(field_flags[: len(y_true)], dtype=bool)
+    field_test_samples = int(np.count_nonzero(field_mask))
+    if field_test_samples > 0:
+        field_acc = float(accuracy_score(y_true[field_mask], y_pred[field_mask]))
+        field_f1 = float(f1_score(y_true[field_mask], y_pred[field_mask], average="macro", zero_division=0))
+    else:
+        field_acc = acc
+        field_f1 = f1_macro
+
     try:
         roc_auc_ovr = float(
             roc_auc_score(y_true, cal_probs, multi_class="ovr", average="macro")
@@ -154,6 +170,15 @@ def evaluate_checkpoint(
         output_dict=True,
         zero_division=0,
     )
+
+    confusion_pairs: list[dict] = []
+    for i in range(cm.shape[0]):
+        for j in range(cm.shape[1]):
+            if i != j and cm[i, j] > 0:
+                confusion_pairs.append(
+                    {"true": labels[i], "predicted": labels[j], "count": int(cm[i, j])}
+                )
+    confusion_pairs.sort(key=lambda item: item["count"], reverse=True)
 
     per_class = {}
     for lbl in labels:
@@ -175,6 +200,7 @@ def evaluate_checkpoint(
         "arch": arch,
         "checkpoint": format_manifest_path(checkpoint_path, ROOT_DIR),
         "test_samples": len(y_true),
+        "field_test_samples": field_test_samples,
         "temperature": temperature,
         "metrics": {
             "accuracy": round(acc, 4),
@@ -182,11 +208,14 @@ def evaluate_checkpoint(
             "recall_macro": round(recall_macro, 4),
             "f1_macro": round(f1_macro, 4),
             "f1_weighted": round(f1_weighted, 4),
+            "field_accuracy": round(field_acc, 4),
+            "field_f1_macro": round(field_f1, 4),
             "roc_auc_ovr_macro": round(roc_auc_ovr, 4) if roc_auc_ovr is not None else None,
             "ece_before_calibration": round(ece_before, 4),
             "ece_after_calibration": round(ece_after, 4),
         },
         "per_class": per_class,
+        "top_confusion_pairs": confusion_pairs[:15],
         "confusion_matrix": cm.tolist(),
         "labels": labels,
         "confusion_matrix_plot": format_manifest_path(cm_img_path, ROOT_DIR),

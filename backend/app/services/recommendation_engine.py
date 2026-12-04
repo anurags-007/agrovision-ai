@@ -19,6 +19,422 @@ MEDICAL_AGRI_DISCLAIMER = (
 )
 
 RECOMMENDATION_KB: dict[str, dict] = {
+    "Tomato___Spider_mites": {
+        "crop": "Tomato",
+        "disease": "Two-Spotted Spider Mite",
+        "is_healthy": False,
+        "description": (
+            "Hot, dry-weather pest infestation by Tetranychus urticae feeding on the underside of tomato "
+            "leaves, causing stippling, bronzing, and fine webbing."
+        ),
+        "symptoms": [
+            "Fine yellow or silvery stippling dots on the upper leaf surface",
+            "Fine silky webbing on leaf undersides and growing tips",
+            "Bronzed, dry, curling leaves in severe hot spells",
+        ],
+        "possible_causes": [
+            "Hot, dry, dusty field conditions favoring rapid mite reproduction",
+            "Overuse of broad-spectrum pyrethroids killing natural predatory mites",
+        ],
+        "prevention_methods": [
+            "Keep field borders dust-free and avoid water stress",
+            "Conserve natural predatory mites (Phytoseiulus) and ladybird beetles",
+        ],
+        "cultural_controls": [
+            "Wash leaf undersides gently with clean water sprays in small plots",
+            "Remove heavily infested lower leaves cleanly away from the field",
+        ],
+        "ipm_recommendations": [
+            "Inspect leaf undersides with a 10x hand lens twice weekly during dry heat",
+            "Use neem oil or horticultural soap sprays where approved before webbing builds",
+        ],
+        "treatment_options": [
+            "Consult an agricultural extension officer for selective acaricides/miticides registered for tomato if thresholds are exceeded",
+        ],
+        "suitable_practices": ["Consistent drip irrigation to avoid drought stress", "Avoid excessive dusty tillage near crop rows"],
+        "sources": ["UC IPM — Tomato Spider Mites", "ICAR-IIVR Pest Management Guide"],
+    },
+    "Tomato___Yellow_Leaf_Curl_Virus": {
+        "crop": "Tomato",
+        "disease": "Yellow Leaf Curl Virus",
+        "is_healthy": False,
+        "description": (
+            "A destructive begomovirus (TYLCV) transmitted persistently by whiteflies (Bemisia tabaci), "
+            "causing upward leaf cupping, interveinal yellowing, and severe stunting."
+        ),
+        "symptoms": [
+            "Upward cupping and curling of young leaflets with bright yellow leaf margins",
+            "Severe stunting of shoot tips and bushy appearance",
+            "Flower drop and drastic reduction in fruit set",
+        ],
+        "possible_causes": [
+            "Transmission by sweetpotato whitefly (Bemisia tabaci) from infected weeds or older crops",
+            "Transplanting unprotected seedlings raised in open nurseries",
+        ],
+        "prevention_methods": [
+            "Grow tomato seedlings inside 40-mesh insect-proof net houses",
+            "Plant TYLCV-resistant or tolerant tomato hybrids",
+        ],
+        "cultural_controls": [
+            "Rogue out and bury symptomatic plants early to halt whitefly spread",
+            "Use silver reflective plastic mulch to repel arriving whiteflies",
+        ],
+        "ipm_recommendations": [
+            "Deploy yellow sticky traps (10-12 per acre) for early whitefly monitoring",
+            "Control reservoir weeds around field bunds between seasons",
+        ],
+        "treatment_options": [
+            "Viral infections cannot be cured chemically; focus on vector management guided by local extension specialists",
+        ],
+        "suitable_practices": ["Crop-free host break between solanaceous plantings", "Border barrier crops like maize/sorghum"],
+        "sources": ["Cornell Vegetable MD — Tomato Yellow Leaf Curl", "ICAR-IIVR Viral Disease Advisory"],
+    },
+    "Corn___Gray_Leaf_Spot": {
+        "crop": "Maize (Corn)",
+        "disease": "Gray Leaf Spot",
+        "is_healthy": False,
+        "description": (
+            "Fungal foliar disease caused by Cercospora zeae-maydis forming characteristic rectangular, "
+            "vein-bounded tan-to-gray lesions on maize leaves."
+        ),
+        "symptoms": [
+            "Long, narrow rectangular lesions sharply bounded by parallel leaf veins",
+            "Lesions start tan/yellowish and turn ash-gray under humid conditions",
+            "Coalescence causing premature blighting of upper canopy leaves",
+        ],
+        "possible_causes": [
+            "Fungal residue surviving in surface corn stubble under continuous maize cropping",
+            "Warm temperatures paired with extended fog, dew, or high humidity",
+        ],
+        "prevention_methods": [
+            "Select maize hybrids with high Gray Leaf Spot resistance ratings",
+            "Rotate out of maize for 1 to 2 seasons in high-residue fields",
+        ],
+        "cultural_controls": [
+            "Manage infected surface stubble cleanly after harvest",
+            "Avoid overly dense plant populations that trap canopy humidity",
+        ],
+        "ipm_recommendations": [
+            "Scout leaves below the ear leaf prior to tasseling",
+            "Assess upper-canopy progression during grain fill",
+        ],
+        "treatment_options": [
+            "Consult a local agronomist regarding threshold-based foliar fungicides around tasseling/silking if severe",
+        ],
+        "suitable_practices": ["Balanced potassium and nitrogen fertility", "Crop rotation with legumes"],
+        "sources": ["Purdue Extension — Gray Leaf Spot of Corn", "ICAR-IIMR Maize Pathology"],
+    },
+    "Apple___Cedar_apple_rust": {
+        "crop": "Apple",
+        "disease": "Cedar Apple Rust",
+        "is_healthy": False,
+        "description": (
+            "Heteroecious fungal rust caused by Gymnosporangium juniperi-virginianae creating bright "
+            "yellow-orange spots on apple foliage and fruit."
+        ),
+        "symptoms": [
+            "Bright yellow-orange circular spots on upper leaf surfaces",
+            "Tiny dark pycnia dots in lesion centers and tube-like projections on leaf undersides",
+            "Premature defoliation in susceptible apple cultivars",
+        ],
+        "possible_causes": [
+            "Spring basidiospores blown from galls on nearby Juniperus / eastern red cedar trees during rain",
+        ],
+        "prevention_methods": [
+            "Plant rust-resistant apple cultivars",
+            "Remove galls on nearby ornamental junipers/cedars within 300m where practical",
+        ],
+        "cultural_controls": [
+            "Prune canopies for rapid morning drying after spring rains",
+            "Inspect nearby juniper hosts in late winter before gelatinous spore horns swell",
+        ],
+        "ipm_recommendations": [
+            "Time protective scouting from pink-bud through petal-fall spring rains",
+        ],
+        "treatment_options": [
+            "Consult a local orchard extension officer on spring protectant schedules where cedar hosts cannot be removed",
+        ],
+        "suitable_practices": ["Orchard sanitation and open-center pruning"],
+        "sources": ["Cornell Fruit Resources — Cedar Apple Rust", "PennState Extension — Apple Diseases"],
+    },
+    "Grape___Esca_Black_Measles": {
+        "crop": "Grape",
+        "disease": "Esca (Black Measles)",
+        "is_healthy": False,
+        "description": (
+            "Complex grapevine trunk fungal disease causing distinctive tiger-stripe interveinal yellowing "
+            "and reddish-brown scorching on leaves."
+        ),
+        "symptoms": [
+            "Tiger-stripe interveinal chlorosis and necrosis between green primary leaf veins",
+            "Dark purplish-brown spotting on berry skins (black measles)",
+            "Sudden apoplexy/wilting of shoots in hot summer periods",
+        ],
+        "possible_causes": [
+            "Wood-colonizing fungi entering through large dormant pruning wounds",
+            "Heat and water stress triggering foliar toxin expression",
+        ],
+        "prevention_methods": [
+            "Prune during dry weather and protect large pruning wounds with approved sealants/Trichoderma",
+            "Avoid making large trunk cuts during wet winter periods",
+        ],
+        "cultural_controls": [
+            "Remove and burn dead cordons or severely affected wood away from the vineyard",
+            "Prevent drought stress during peak summer heat waves",
+        ],
+        "ipm_recommendations": [
+            "Mark symptomatic vines in summer for targeted remedial trunk surgery or replacement",
+        ],
+        "treatment_options": [
+            "Consult a viticulture specialist for trunk renewal (retraining a healthy sucker) or biological wound protection",
+        ],
+        "suitable_practices": ["Double-pruning sanitation and sterilized secateurs between vines"],
+        "sources": ["UC IPM — Grapevine Esca (Measles)", "ICAR-NRC Grapes Advisory"],
+    },
+    "Grape___Leaf_blight": {
+        "crop": "Grape",
+        "disease": "Leaf Blight (Isariopsis)",
+        "is_healthy": False,
+        "description": (
+            "Fungal disease caused by Pseudocercospora vitis producing dark brown irregular necrotic patches "
+            "on mature grapevine foliage."
+        ),
+        "symptoms": [
+            "Irregular dull dark-brown to reddish lesions on older lower leaves",
+            "Dark velvety spore tufts on the underside of lesions in humid weather",
+            "Premature leaf yellowing and drop late in the season",
+        ],
+        "possible_causes": [
+            "Overwintered fungus in fallen vineyard leaves activated by warm summer humidity",
+        ],
+        "prevention_methods": [
+            "Collect and compost or destroy fallen infected grape leaves after harvest",
+            "Maintain open canopy trellising for strong airflow",
+        ],
+        "cultural_controls": [
+            "Prune excess vegetative shoots shading the fruiting zone",
+            "Use drip irrigation to keep foliage dry",
+        ],
+        "ipm_recommendations": [
+            "Scout lower mature leaves during post-monsoon humidity",
+        ],
+        "treatment_options": [
+            "Seek local viticulture guidance if premature defoliation threatens berry ripening",
+        ],
+        "suitable_practices": ["Balanced vineyard nutrition and dormant hygiene"],
+        "sources": ["ICAR-NRC Grapes — Foliar Diseases"],
+    },
+    "Rice___Brown_Spot": {
+        "crop": "Rice",
+        "disease": "Brown Spot",
+        "is_healthy": False,
+        "description": (
+            "Fungal disease caused by Bipolaris oryzae forming oval sesame-seed-like brown lesions, "
+            "especially severe in nutrient-deficient or rainfed soils."
+        ),
+        "symptoms": [
+            "Oval to circular dark brown spots with a light yellow halo resembling sesame seeds",
+            "Spots coalescing across blades under potassium or silicon deficiency",
+            "Discolored or poorly filled grains when panicles are affected",
+        ],
+        "possible_causes": [
+            "Seed-borne inoculum and nutrient-poor (potassium/nitrogen/silicon deficient) soils",
+            "Prolonged leaf wetness and drought stress in upland/rainfed paddy",
+        ],
+        "prevention_methods": [
+            "Use certified disease-free seed and hot-water or biological seed treatment",
+            "Correct potassium, silicon, and zinc soil deficiencies based on soil tests",
+        ],
+        "cultural_controls": [
+            "Maintain uniform soil moisture and avoid mid-season drought stress",
+            "Remove infected crop stubble and wild grass hosts",
+        ],
+        "ipm_recommendations": [
+            "Monitor tillering and booting stages in low-fertility plots",
+        ],
+        "treatment_options": [
+            "Consult ICAR-NRRI or local agriculture extension officer for balanced nutrient correction and approved control measures",
+        ],
+        "suitable_practices": ["Soil-test-based NPK + K2O + zinc fertilization"],
+        "sources": ["IRRI Rice Knowledge Bank — Brown Spot", "ICAR-NRRI Advisory"],
+    },
+    "Rice___Bacterial_Leaf_Blight": {
+        "crop": "Rice",
+        "disease": "Bacterial Leaf Blight",
+        "is_healthy": False,
+        "description": (
+            "Vascular bacterial disease caused by Xanthomonas oryzae pv. oryzae producing wavy yellow-white "
+            "blighting streaks starting from leaf tips and margins."
+        ),
+        "symptoms": [
+            "Water-soaked yellowish stripes along leaf margins with wavy edges advancing toward the base",
+            "Milky bacterial ooze droplets on young lesions in humid mornings",
+            "Leaves drying to pale straw-gray (kresek wilting in severe seedling infections)",
+        ],
+        "possible_causes": [
+            "Heavy monsoon winds, leaf injury, high nitrogen doses, and flooded paddy splash",
+        ],
+        "prevention_methods": [
+            "Grow bacterial-blight-resistant rice varieties (e.g., Xa-gene cultivars)",
+            "Avoid clipping seedling leaf tips before transplanting",
+        ],
+        "cultural_controls": [
+            "Drain standing water temporarily during active disease outbreaks",
+            "Split nitrogen applications and avoid excess urea during monsoon storms",
+        ],
+        "ipm_recommendations": [
+            "Scout field edges and low-lying waterlogged pockets after cyclones or heavy storms",
+        ],
+        "treatment_options": [
+            "Do not apply unverified antibiotics; consult state agriculture extension officers for approved management",
+        ],
+        "suitable_practices": ["Clean bunds, balanced NPK + potash, and proper plant spacing"],
+        "sources": ["IRRI — Bacterial Blight of Rice", "ICAR-NRRI Crop Protection"],
+    },
+    "Wheat___Brown_Rust": {
+        "crop": "Wheat",
+        "disease": "Brown (Leaf) Rust",
+        "is_healthy": False,
+        "description": (
+            "Fungal rust caused by Puccinia triticina forming scattered round orange-brown uredinial "
+            "pustules mainly on the upper surface of wheat leaves."
+        ),
+        "symptoms": [
+            "Small, round orange-brown dusty pustules scattered irregularly across leaf blades (not in stripes)",
+            "Yellowing around dense pustule clusters leading to early flag-leaf senescence",
+        ],
+        "possible_causes": [
+            "Wind-borne spores under moderate temperatures (15-25°C) with overnight dew",
+        ],
+        "prevention_methods": [
+            "Cultivate brown-rust-resistant wheat varieties recommended for your agro-climatic zone",
+            "Avoid late sowing which exposes grain-fill to warmer rust buildup",
+        ],
+        "cultural_controls": [
+            "Destroy volunteer wheat seedlings over the off-season",
+            "Maintain balanced nitrogen and phosphorus levels",
+        ],
+        "ipm_recommendations": [
+            "Scout flag leaves weekly from booting through milk stage",
+        ],
+        "treatment_options": [
+            "Consult local IIWBR / agriculture extension officers for threshold-based rust advisories",
+        ],
+        "suitable_practices": ["Varietal mosaic diversification across neighboring plots"],
+        "sources": ["ICAR-IIWBR — Wheat Leaf (Brown) Rust"],
+    },
+    "Cotton___Leaf_Curl_Virus": {
+        "crop": "Cotton",
+        "disease": "Leaf Curl Virus",
+        "is_healthy": False,
+        "description": (
+            "Begomovirus disease (CLCuV) vectored by whiteflies (Bemisia tabaci), causing upward/downward "
+            "leaf curling, thickened dark veins, and cup-like leaf enations."
+        ),
+        "symptoms": [
+            "Upward or downward curling of young cotton leaves with crinkled margins",
+            "Pronounced thickening and darkening of leaf veins on the underside (vein swelling)",
+            "Cup-shaped leafy outgrowths (enations) on the underside of major veins",
+        ],
+        "possible_causes": [
+            "Whitefly transmission from infected weeds, ratoon cotton, or early-sown fields",
+        ],
+        "prevention_methods": [
+            "Sow CLCuV-tolerant cotton hybrids at the recommended window",
+            "Eradicate off-season weeds (Sida, Abutilon, wild okra) before sowing",
+        ],
+        "cultural_controls": [
+            "Rogue early infected plants and avoid ratooning cotton stalks",
+            "Avoid excessive nitrogen which attracts whiteflies",
+        ],
+        "ipm_recommendations": [
+            "Monitor whitefly adults per leaf weekly using yellow sticky traps and neem-based sprays",
+        ],
+        "treatment_options": [
+            "No chemical cures the virus itself; follow ICAR-CICR ETL whitefly IPM guidance with extension officers",
+        ],
+        "suitable_practices": ["Synchronous community-level sowing and clean field borders"],
+        "sources": ["ICAR-CICR — Cotton Leaf Curl Virus Management"],
+    },
+    "Mango___Anthracnose": {
+        "crop": "Mango",
+        "disease": "Anthracnose",
+        "is_healthy": False,
+        "description": (
+            "Fungal disease caused by Colletotrichum gloeosporioides producing dark sunken necrotic spots "
+            "on young mango leaves, panicles, and fruit."
+        ),
+        "symptoms": [
+            "Irregular dark brown to black necrotic spots on young tender leaves, often near tips and margins",
+            "Shot-hole tearing as dried necrotic centers fall out",
+            "Blossom blight and black sunken spots on ripening fruit",
+        ],
+        "possible_causes": [
+            "High humidity, heavy dew, or unseasonal rain during new leaf flush and flowering",
+        ],
+        "prevention_methods": [
+            "Prune dead twigs, overlapping branches, and mummified panicles after harvest",
+            "Promote sunlight penetration and airflow inside the orchard canopy",
+        ],
+        "cultural_controls": [
+            "Collect and destroy fallen blighted leaves and twigs beneath trees",
+            "Avoid overhead canopy wetting during flush emergence",
+        ],
+        "ipm_recommendations": [
+            "Inspect tender reddish-green leaf flushes and flower panicles weekly in humid weather",
+        ],
+        "treatment_options": [
+            "Consult ICAR-CISH or state horticulture officers for approved pre-bloom and post-rain orchard protection",
+        ],
+        "suitable_practices": ["Post-harvest canopy pruning and balanced micronutrients"],
+        "sources": ["ICAR-Central Institute for Subtropical Horticulture (CISH) — Mango Anthracnose"],
+    },
+    "Mango___Powdery_Mildew": {
+        "crop": "Mango",
+        "disease": "Powdery Mildew",
+        "is_healthy": False,
+        "description": (
+            "Fungal disease caused by Oidium mangiferae forming powdery white-gray superficial growth on "
+            "mango leaves, shoots, and flowering panicles."
+        ),
+        "symptoms": [
+            "White powdery fungal patches on upper and lower surfaces of young mango leaves and flower stalks",
+            "Curling, distortion, and browning of affected tender leaves",
+            "Heavy premature drop of infected flowers and pea-sized fruitlets",
+        ],
+        "possible_causes": [
+            "Cool mornings, high relative humidity, and cloudy weather during flowering/flush stages",
+        ],
+        "prevention_methods": [
+            "Prune crowded inner branches after harvest to improve orchard ventilation",
+            "Monitor weather forecasts during panicle emergence",
+        ],
+        "cultural_controls": [
+            "Remove severely mildewed panicles and shoots early before spore clouds spread",
+        ],
+        "ipm_recommendations": [
+            "Begin weekly scouting as soon as panicles emerge until marble-stage fruit set",
+        ],
+        "treatment_options": [
+            "Consult a local horticulture extension specialist for approved sulfur or systemic orchard options when panicles are threatened",
+        ],
+        "suitable_practices": ["Open canopy architecture and timely winter irrigation management"],
+        "sources": ["ICAR-CISH — Mango Powdery Mildew"],
+    },
+    "Mango___healthy": {
+        "crop": "Mango",
+        "disease": "Healthy",
+        "is_healthy": True,
+        "description": "Mango foliage is clean, glossy green, and free from anthracnose lesions or powdery mildew.",
+        "symptoms": ["Firm, uniform green leaves without tip scorching or white powder"],
+        "possible_causes": ["Well-ventilated orchard canopy and timely pruning"],
+        "prevention_methods": ["Continue annual post-harvest pruning and orchard floor hygiene"],
+        "cultural_controls": ["Balanced organic manure + NPK + boron/zinc foliar care as per soil test"],
+        "ipm_recommendations": ["Monitor mango hoppers and powdery mildew during panicle emergence"],
+        "treatment_options": ["No treatment required."],
+        "suitable_practices": ["Basin mulching and drip irrigation during fruit development"],
+        "sources": ["ICAR-CISH Mango Production Guidelines"],
+    },
     "Tomato___Bacterial_spot": {
         "crop": "Tomato",
         "disease": "Bacterial Spot",

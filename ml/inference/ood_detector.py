@@ -52,6 +52,11 @@ def compute_mahalanobis_distance(
     return np.min(md2, axis=1)
 
 
+def _l2_normalize(features: np.ndarray) -> np.ndarray:
+    norms = np.maximum(np.linalg.norm(features, axis=1, keepdims=True), 1e-8)
+    return features / norms
+
+
 class FeatureOODDetector:
     """Calibrated Energy + Mahalanobis OOD detector operating on penultimate network embeddings."""
 
@@ -70,21 +75,23 @@ class FeatureOODDetector:
         self.mahal_std = float(data["mahal_std"][0]) if "mahal_std" in data else 1.0
         self.cos_mean = float(data["cos_mean"][0]) if "cos_mean" in data else 0.0
         self.cos_std = float(data["cos_std"][0]) if "cos_std" in data else 1.0
+        self.normalize_features = bool(int(data["normalize_features"][0])) if "normalize_features" in data else False
         self.combined_threshold = (
             float(data["combined_threshold"][0]) if "combined_threshold" in data else 1.5
         )
 
     def score(self, logits: np.ndarray, features: np.ndarray) -> dict:
         """Score a single sample (shape (1, K) logits, (1, D) features) for OOD likelihood."""
+        feats = _l2_normalize(features) if self.normalize_features else features
         energy = float(compute_energy_score(logits, temperature=self.temperature)[0])
         mahal = float(
-            compute_mahalanobis_distance(features, self.class_means, self.precision_matrix)[0]
+            compute_mahalanobis_distance(feats, self.class_means, self.precision_matrix)[0]
         )
-        cos_d = float(compute_cosine_distance(features, self.class_means)[0])
+        cos_d = float(compute_cosine_distance(feats, self.class_means)[0])
         e_z = (energy - self.energy_mean) / max(self.energy_std, 1e-6)
         m_z = (mahal - self.mahal_mean) / max(self.mahal_std, 1e-6)
         c_z = (cos_d - self.cos_mean) / max(self.cos_std, 1e-6)
-        combined = 0.30 * e_z + 0.45 * m_z + 0.25 * c_z
+        combined = 0.35 * e_z + 0.35 * m_z + 0.30 * c_z
         is_ood = combined > self.combined_threshold
         return {
             "energy_score": round(energy, 3),
@@ -145,9 +152,13 @@ def fit_and_benchmark_ood(
     val_loader = DataLoader(val_ds, batch_size=64, shuffle=False, num_workers=num_workers)
     test_loader = DataLoader(test_ds, batch_size=64, shuffle=False, num_workers=num_workers)
 
-    _, train_feats, train_y = _collect_embeddings(model, arch, train_loader, device)
-    val_logits, val_feats, _ = _collect_embeddings(model, arch, val_loader, device)
-    test_logits, test_feats, _ = _collect_embeddings(model, arch, test_loader, device)
+    _, train_feats_raw, train_y = _collect_embeddings(model, arch, train_loader, device)
+    val_logits, val_feats_raw, _ = _collect_embeddings(model, arch, val_loader, device)
+    test_logits, test_feats_raw, _ = _collect_embeddings(model, arch, test_loader, device)
+
+    train_feats = _l2_normalize(train_feats_raw)
+    val_feats = _l2_normalize(val_feats_raw)
+    test_feats = _l2_normalize(test_feats_raw)
 
     num_classes = len(labels)
     feat_dim = train_feats.shape[1]
@@ -160,8 +171,8 @@ def fit_and_benchmark_ood(
         centered[mask] = train_feats[mask] - class_means[c]
 
     cov = EmpiricalCovariance(assume_centered=True).fit(centered)
-    # Tikhonov shrinkage for numerical stability on high-dimensional embeddings
-    reg_cov = cov.covariance_ + np.eye(feat_dim) * 1e-2
+    # Tikhonov shrinkage on L2-normalized embeddings for numerical stability
+    reg_cov = cov.covariance_ + np.eye(feat_dim) * 1e-3
     precision_matrix = np.linalg.pinv(reg_cov)
 
     val_energy = compute_energy_score(val_logits, temperature=temperature)
@@ -172,14 +183,14 @@ def fit_and_benchmark_ood(
     mahal_mean, mahal_std = float(np.mean(val_mahal)), max(float(np.std(val_mahal)), 1e-6)
     cos_mean, cos_std = float(np.mean(val_cos)), max(float(np.std(val_cos)), 1e-6)
     val_combined = (
-        0.30 * ((val_energy - energy_mean) / energy_std)
-        + 0.45 * ((val_mahal - mahal_mean) / mahal_std)
-        + 0.25 * ((val_cos - cos_mean) / cos_std)
+        0.35 * ((val_energy - energy_mean) / energy_std)
+        + 0.35 * ((val_mahal - mahal_mean) / mahal_std)
+        + 0.30 * ((val_cos - cos_mean) / cos_std)
     )
 
     energy_threshold = float(np.percentile(val_energy, 95.0))
     mahal_threshold = float(np.percentile(val_mahal, 95.0))
-    combined_threshold = float(np.percentile(val_combined, 92.5))
+    combined_threshold = float(np.percentile(val_combined, 95.0))
 
     output_stats_path.parent.mkdir(parents=True, exist_ok=True)
     np.savez(
@@ -195,6 +206,7 @@ def fit_and_benchmark_ood(
         mahal_std=np.array([mahal_std], dtype=np.float32),
         cos_mean=np.array([cos_mean], dtype=np.float32),
         cos_std=np.array([cos_std], dtype=np.float32),
+        normalize_features=np.array([1], dtype=np.int32),
         combined_threshold=np.array([combined_threshold], dtype=np.float32),
     )
 
@@ -206,11 +218,24 @@ def fit_and_benchmark_ood(
                 with Image.open(p) as im:
                     ood_tensors.append(eval_tf(im.convert("RGB")))
 
-    # Add synthetic non-leaf textures (sky/brick/noise patterns)
+    # Add synthetic non-leaf textures (soil/sky/dry-grass/noise patterns)
     rng = np.random.default_rng(42)
-    for _ in range(40):
-        noise_arr = rng.integers(0, 255, size=(224, 224, 3), dtype=np.uint8)
-        ood_tensors.append(eval_tf(Image.fromarray(noise_arr)))
+    for idx_syn in range(40):
+        arr = np.zeros((224, 224, 3), dtype=np.uint8)
+        if idx_syn % 3 == 0:
+            arr[:] = rng.integers(0, 255, size=(224, 224, 3), dtype=np.uint8)
+        elif idx_syn % 3 == 1:
+            # Soil-like brown noisy frame
+            arr[:, :, 0] = rng.integers(85, 145, size=(224, 224), dtype=np.uint8)
+            arr[:, :, 1] = rng.integers(60, 105, size=(224, 224), dtype=np.uint8)
+            arr[:, :, 2] = rng.integers(35, 75, size=(224, 224), dtype=np.uint8)
+        else:
+            # Sky-blue gradient
+            grad = np.linspace(110, 225, 224, dtype=np.uint8)[:, None]
+            arr[:, :, 0] = 95
+            arr[:, :, 1] = np.clip(grad + 10, 0, 255)
+            arr[:, :, 2] = 240
+        ood_tensors.append(eval_tf(Image.fromarray(arr)))
 
     id_energy = compute_energy_score(test_logits, temperature=temperature)
     id_mahal = compute_mahalanobis_distance(test_feats, class_means, precision_matrix)
@@ -233,7 +258,7 @@ def fit_and_benchmark_ood(
                 ood_logits_l.append(lg.cpu().numpy())
                 ood_feats_l.append(ft.cpu().numpy())
         ood_logits = np.concatenate(ood_logits_l, axis=0)
-        ood_feats = np.concatenate(ood_feats_l, axis=0)
+        ood_feats = _l2_normalize(np.concatenate(ood_feats_l, axis=0))
 
         ood_energy = compute_energy_score(ood_logits, temperature=temperature)
         ood_mahal = compute_mahalanobis_distance(ood_feats, class_means, precision_matrix)
@@ -246,14 +271,14 @@ def fit_and_benchmark_ood(
 
         # Z-normalized combined OOD score using validation distribution stats
         id_comb = (
-            0.30 * ((id_energy - energy_mean) / energy_std)
-            + 0.45 * ((id_mahal - mahal_mean) / mahal_std)
-            + 0.25 * ((id_cos - cos_mean) / cos_std)
+            0.35 * ((id_energy - energy_mean) / energy_std)
+            + 0.35 * ((id_mahal - mahal_mean) / mahal_std)
+            + 0.30 * ((id_cos - cos_mean) / cos_std)
         )
         ood_comb = (
-            0.30 * ((ood_energy - energy_mean) / energy_std)
-            + 0.45 * ((ood_mahal - mahal_mean) / mahal_std)
-            + 0.25 * ((ood_cos - cos_mean) / cos_std)
+            0.35 * ((ood_energy - energy_mean) / energy_std)
+            + 0.35 * ((ood_mahal - mahal_mean) / mahal_std)
+            + 0.30 * ((ood_cos - cos_mean) / cos_std)
         )
         combined_scores = np.concatenate([id_comb, ood_comb])
 
@@ -263,7 +288,7 @@ def fit_and_benchmark_ood(
                 "mahalanobis_auroc": round(float(roc_auc_score(y_bin, mahal_scores)), 4),
                 "cosine_auroc": round(float(roc_auc_score(y_bin, cos_scores)), 4),
                 "combined_auroc": round(float(roc_auc_score(y_bin, combined_scores)), 4),
-                "combined_threshold_p92_5": round(combined_threshold, 4),
+                "combined_threshold_p95": round(combined_threshold, 4),
                 "ood_tpr_at_thresholds": round(float(np.mean(ood_comb > combined_threshold)), 4),
                 "id_fpr_at_thresholds": round(float(np.mean(id_comb > combined_threshold)), 4),
             }

@@ -209,6 +209,7 @@ const resources = {
         Rice: "Rice",
         Wheat: "Wheat",
         Cotton: "Cotton",
+        Mango: "Mango",
         comingSoon: "Coming Soon",
       },
       reviews: {
@@ -432,6 +433,7 @@ const resources = {
         Rice: "धान",
         Wheat: "गेहूं",
         Cotton: "कपास",
+        Mango: "आम",
         comingSoon: "जल्द आ रहा है",
       },
       reviews: {
@@ -655,6 +657,7 @@ const resources = {
         Rice: "भात",
         Wheat: "गहू",
         Cotton: "कापूस",
+        Mango: "आंबा",
         comingSoon: "लवकरच येत आहे",
       },
       reviews: {

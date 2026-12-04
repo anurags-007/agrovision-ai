@@ -42,33 +42,34 @@ class UnionFind:
 
 
 def cluster_near_duplicates(
-    hashes: list[int], max_hamming: int = 4
+    hashes: list[int], max_hamming: int = 4, max_cluster_size: int = 16
 ) -> list[int]:
-    """Assign each image index a cluster ID such that near-duplicates share the same cluster."""
+    """Assign each image index a cluster ID using bounded leader clustering (prevents transitive giant chains)."""
     n = len(hashes)
-    uf = UnionFind(n)
-    # Exact hash bucket first to avoid unnecessary comparisons
     exact_buckets: dict[int, list[int]] = defaultdict(list)
     for idx, h in enumerate(hashes):
         exact_buckets[h].append(idx)
 
     unique_hashes = list(exact_buckets.keys())
-    for h, indices in exact_buckets.items():
-        first = indices[0]
-        for other in indices[1:]:
-            uf.union(first, other)
+    cluster_ids = [-1] * n
+    leaders: list[tuple[int, int, int]] = []  # (rep_hash, cluster_id, size)
 
-    # Compare unique hashes for near-duplicates (Hamming <= max_hamming)
-    if max_hamming > 0 and len(unique_hashes) <= 2500:
-        for i in range(len(unique_hashes)):
-            hi = unique_hashes[i]
-            rep_i = exact_buckets[hi][0]
-            for j in range(i + 1, len(unique_hashes)):
-                hj = unique_hashes[j]
-                if hamming_distance(hi, hj) <= max_hamming:
-                    uf.union(rep_i, exact_buckets[hj][0])
+    for h in unique_hashes:
+        indices = exact_buckets[h]
+        assigned_cid = None
+        if max_hamming > 0:
+            for idx_l, (rep_h, cid, sz) in enumerate(leaders):
+                if sz + len(indices) <= max_cluster_size and hamming_distance(h, rep_h) <= max_hamming:
+                    assigned_cid = cid
+                    leaders[idx_l] = (rep_h, cid, sz + len(indices))
+                    break
+        if assigned_cid is None:
+            assigned_cid = len(leaders)
+            leaders.append((h, assigned_cid, len(indices)))
+        for idx in indices:
+            cluster_ids[idx] = assigned_cid
 
-    return [uf.find(i) for i in range(n)]
+    return cluster_ids
 
 
 def prepare_splits(
@@ -104,7 +105,12 @@ def prepare_splits(
             try:
                 pil_img = validate_and_load_image(img_path)
                 dhash = compute_dhash(pil_img)
-                source = "plantdoc" if img_path.name.startswith("pd_") else "plantvillage"
+                if img_path.name.startswith("pd_"):
+                    source = "plantdoc"
+                elif img_path.name.startswith("hf_"):
+                    source = "huggingface"
+                else:
+                    source = "plantvillage"
                 valid_records.append(
                     {
                         "filepath": format_manifest_path(img_path, ROOT_DIR),
@@ -121,13 +127,13 @@ def prepare_splits(
             except InvalidImageError as exc:
                 corrupted_files.append({"filepath": str(img_path), "reason": str(exc)})
 
-        # Optionally cap per-class samples while always keeping all real-world PlantDoc samples
+        # Optionally cap per-class samples while always keeping all field (PlantDoc + HuggingFace) samples
         if max_per_class > 0 and len(valid_records) > max_per_class:
-            pd_records = [r for r in valid_records if r["source"] == "plantdoc"]
+            field_records = [r for r in valid_records if r["source"] != "plantvillage"]
             pv_records = [r for r in valid_records if r["source"] == "plantvillage"]
             rng.shuffle(pv_records)
-            pv_keep = max(0, max_per_class - len(pd_records))
-            valid_records = pd_records + pv_records[:pv_keep]
+            pv_keep = max(0, max_per_class - len(field_records))
+            valid_records = field_records + pv_records[:pv_keep]
 
         # Group near-duplicates so duplicates cannot leak across train/val/test
         cluster_ids = cluster_near_duplicates(
@@ -149,7 +155,7 @@ def prepare_splits(
         target_val = round(total_cls * val_ratio)
 
         split_counts = {"train": 0, "val": 0, "test": 0}
-        source_counts = {"plantvillage": 0, "plantdoc": 0}
+        source_counts = {"plantvillage": 0, "plantdoc": 0, "huggingface": 0}
 
         for grp in grouped_items:
             if split_counts["train"] < target_train:

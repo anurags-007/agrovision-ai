@@ -38,8 +38,8 @@ from ml.training.train_leaf_detector import train_leaf_detector
 from ml.training.train_severity import train_severity_unet
 
 
-def _prepare_default_leaf_negatives(neg_dir: Path, max_samples: int = 450) -> Path:
-    """Assemble non-leaf negative images from HF Background_without_leaves + diverse non-leaf textures."""
+def _prepare_default_leaf_negatives(neg_dir: Path, max_samples: int = 1050) -> Path:
+    """Assemble diverse non-leaf hard negatives: HF Background_without_leaves, real scenes, and soil/sky/tool textures."""
     neg_dir.mkdir(parents=True, exist_ok=True)
     saved = 0
     try:
@@ -61,26 +61,56 @@ def _prepare_default_leaf_negatives(neg_dir: Path, max_samples: int = 450) -> Pa
             if "background_without_leaves" in lbl_str.lower() and row.get("image") is not None:
                 row["image"].convert("RGB").save(neg_dir / f"bg_{saved:04d}.jpg", format="JPEG")
                 saved += 1
-                if saved >= 300:
+                if saved >= 500:
+                    break
+    except (ImportError, OSError, RuntimeError, ValueError):
+        pass
+
+    try:
+        from datasets import load_dataset
+
+        scene_ds = load_dataset("ethz/food101", split="train", streaming=True)
+        scene_saved = 0
+        for row in scene_ds:
+            img = row.get("image")
+            if img is not None:
+                img.convert("RGB").save(neg_dir / f"scene_{saved:04d}.jpg", format="JPEG")
+                saved += 1
+                scene_saved += 1
+                if scene_saved >= 300:
                     break
     except (ImportError, OSError, RuntimeError, ValueError):
         pass
 
     rng = np.random.default_rng(42)
     while saved < max_samples:
-        mode = saved % 4
+        mode = saved % 6
         arr = np.zeros((224, 224, 3), dtype=np.uint8)
         if mode == 0:
+            # Uniform frame
             arr[:] = rng.integers(15, 240, size=(1, 1, 3), dtype=np.uint8)
         elif mode == 1:
+            # Split geometric blocks
             arr[:, :112] = rng.integers(10, 240, size=(3,), dtype=np.uint8)
             arr[:, 112:] = rng.integers(10, 240, size=(3,), dtype=np.uint8)
         elif mode == 2:
+            # Sensor / texture noise
             arr = rng.integers(0, 255, size=(224, 224, 3), dtype=np.uint8)
+        elif mode == 3:
+            # Soil / dry earth texture
+            arr[:, :, 0] = rng.integers(85, 145, size=(224, 224), dtype=np.uint8)
+            arr[:, :, 1] = rng.integers(60, 105, size=(224, 224), dtype=np.uint8)
+            arr[:, :, 2] = rng.integers(35, 75, size=(224, 224), dtype=np.uint8)
+        elif mode == 4:
+            # Sky / concrete gradient
+            grad = np.linspace(110, 225, 224, dtype=np.uint8)[:, None]
+            arr[:, :, 0] = rng.integers(90, 160)
+            arr[:, :, 1] = np.clip(grad + 10, 0, 255)
+            arr[:, :, 2] = 235
         else:
-            # Red/blue/grey geometric shapes unlikely to look like botanical green leaves
+            # Warm skin/tool/brick geometric shapes
             c = rng.integers(30, 230, size=(3,), dtype=np.uint8)
-            c[1] = min(int(c[1]), 60)
+            c[1] = min(int(c[1]), 70)
             arr[:] = [235, 235, 235]
             arr[40:180, 40:180] = c
         Image.fromarray(arr).save(neg_dir / f"syn_neg_{saved:04d}.jpg", format="JPEG")
@@ -113,12 +143,17 @@ def _prepare_default_segmentation_pairs(
             lesion = ((hue >= 5) & (hue < 34) & (sat >= 30) & (val >= 20) & (val <= 245)) | (
                 (hue >= 10) & (hue <= 45) & (sat >= 20) & (val >= 15) & (val < 55)
             )
-            leaf_px = int(np.count_nonzero(healthy | lesion))
+            foliage_raw = (healthy | lesion).astype(np.uint8) * 255
+            kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+            foliage_clean = cv2.morphologyEx(foliage_raw, cv2.MORPH_CLOSE, kernel)
+            foliage_clean = cv2.morphologyEx(foliage_clean, cv2.MORPH_OPEN, kernel)
+            leaf_region = foliage_clean > 0
+            leaf_px = int(np.count_nonzero(leaf_region))
             if leaf_px < 4000 or leaf_px > int(256 * 256 * 0.90):
                 continue
             mask = np.zeros((256, 256), dtype=np.uint8)
-            mask[healthy] = 1
-            mask[lesion] = 2
+            mask[leaf_region & healthy] = 1
+            mask[leaf_region & lesion] = 2
             Image.fromarray(rgb).save(img_dir / f"seg_{idx:05d}.png")
             Image.fromarray(mask).save(mask_dir / f"seg_{idx:05d}.png")
             idx += 1
@@ -241,7 +276,7 @@ def main() -> None:
     )
     parser.add_argument("--epochs", type=int, default=15)
     parser.add_argument("--batch-size", type=int, default=32)
-    parser.add_argument("--archs", nargs="+", default=["convnext_tiny", "efficientnet_v2_s", "swin_tiny", "mobilenet_v3_large"])
+    parser.add_argument("--archs", nargs="+", default=["convnext_tiny", "efficientnet_v2_s", "swin_tiny"])
     parser.add_argument("--seg-images", type=Path, default=None)
     parser.add_argument("--seg-masks", type=Path, default=None)
     parser.add_argument("--neg-leaf-dir", type=Path, default=None)
@@ -274,19 +309,21 @@ def main() -> None:
     if empty_classes:
         raise RuntimeError(f"Aborted: the following configured classes have 0 images: {empty_classes}")
 
-    print("=== [2/6] Preparing 100% leakage-free splits (--max-per-class 0) ===")
+    print("=== [2/6] Preparing 100% leakage-free splits (balanced lab cap 1200, keeping all field images) ===")
     prepare_splits(
         raw_dir=raw_dir,
         processed_dir=processed_dir,
         config_path=args.config,
-        max_per_class=0,
+        max_per_class=1200,
         max_hamming=4,
     )
 
-    print("=== [3/6] Training & benchmarking multi-label backbones ===")
+    print("=== [3/6] Training & benchmarking focal multi-label backbones (EMA + CutMix/Mixup + Warmup) ===")
     manifest = processed_dir / "splits_manifest.csv"
     best_arch = None
+    best_score = -1.0
     best_f1 = -1.0
+    best_field_acc = -1.0
     best_ckpt = None
 
     for arch in args.archs:
@@ -298,9 +335,12 @@ def main() -> None:
             epochs=args.epochs,
             batch_size=args.batch_size,
             lr=3e-4,
-            loss_mode="multi_label",
+            loss_mode="focal_multi_label",
             scheduler_type="cosine",
             mixup_alpha=0.2,
+            cutmix_alpha=0.4,
+            warmup_epochs=1,
+            use_ema=True,
             num_workers=4 if torch.cuda.is_available() else 0,
         )
         ckpt = ROOT_DIR / summary["checkpoint_path"]
@@ -312,13 +352,17 @@ def main() -> None:
             write_metadata=False,
         )
         f1 = report["metrics"]["f1_macro"]
-        if f1 > best_f1:
+        field_acc = report["metrics"].get("field_accuracy", report["metrics"]["accuracy"])
+        score = 0.70 * f1 + 0.30 * field_acc
+        if score > best_score:
+            best_score = score
             best_f1 = f1
+            best_field_acc = field_acc
             best_arch = arch
             best_ckpt = ckpt
 
     assert best_ckpt is not None
-    print(f"=== Winner: {best_arch} (Macro F1={best_f1:.4f}) ===")
+    print(f"=== Winner: {best_arch} (Macro F1={best_f1:.4f}, Field Acc={best_field_acc:.4f}, Score={best_score:.4f}) ===")
     evaluate_checkpoint(
         checkpoint_path=best_ckpt,
         manifest_path=manifest,
@@ -340,7 +384,7 @@ def main() -> None:
         neg_dir = _prepare_default_leaf_negatives(ROOT_DIR / "ml" / "dataset" / "_neg_leaf")
     if neg_dir.exists():
         print("=== [5/6] Training Stage-1 binary Leaf Detector (+ ONNX) ===")
-        train_leaf_detector(raw_dir, neg_dir, save_dir / "leaf_detector.pt", epochs=6)
+        train_leaf_detector(raw_dir, neg_dir, save_dir / "leaf_detector.pt", epochs=8, batch_size=64)
 
     seg_imgs, seg_masks = args.seg_images, args.seg_masks
     if not (seg_imgs and seg_masks):
@@ -349,10 +393,15 @@ def main() -> None:
         )
     if seg_imgs.exists() and seg_masks.exists():
         print("=== [5b/6] Training LeafLesionUNet segmentation model (+ ONNX) ===")
-        train_severity_unet(seg_imgs, seg_masks, save_dir / "severity_unet.pt", epochs=12)
+        train_severity_unet(seg_imgs, seg_masks, save_dir / "severity_unet.pt", epochs=15)
 
     print("=== [6/6] Exporting ONNX (FP32 + INT8) & TorchScript ===")
-    export_checkpoint(best_ckpt, output_dir=save_dir)
+    export_res = export_checkpoint(best_ckpt, output_dir=save_dir)
+    if export_res.get("onnx_max_abs_diff") is not None and export_res["onnx_max_abs_diff"] >= 1e-4:
+        raise RuntimeError(f"ONNX parity check exceeded 1e-4: {export_res['onnx_max_abs_diff']}")
+    report_src = processed_dir / "dataset_report.json"
+    if report_src.exists():
+        shutil.copy2(report_src, save_dir / "dataset_report.json")
     weights_dir = ROOT_DIR / "models" / "weights"
     weights_dir.mkdir(parents=True, exist_ok=True)
     for ext in ("*.pt", "*.onnx", "*.onnx.data", "*.json", "*.npz"):

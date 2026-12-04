@@ -211,27 +211,39 @@ def _ingest_huggingface_classes(
     max_per_hf_class: int = 800,
     cache_dir: Path | None = None,
 ) -> dict[str, int]:
-    """Stream Rice, Wheat, and Cotton leaf images from HuggingFace Hub datasets when enabled."""
-    hf_classes = [c for c in classes if c.get("hf_dataset")]
+    """Stream Rice, Wheat, Cotton, Potato, Corn, and Mango images from HuggingFace Hub datasets."""
+    hf_classes = [c for c in classes if c.get("hf_dataset") or c.get("hf_datasets")]
     counts: dict[str, int] = {}
     if not hf_classes:
         return counts
 
-    by_repo: dict[str, list[dict]] = {}
+    by_repo_cfg: dict[tuple[str, str | None], list[dict]] = {}
     for cls in hf_classes:
-        by_repo.setdefault(cls["hf_dataset"], []).append(cls)
+        sources = cls.get("hf_datasets") or [
+            {"repo": cls["hf_dataset"], "config": cls.get("hf_config")}
+        ]
+        for src in sources:
+            if isinstance(src, str):
+                key = (src, cls.get("hf_config"))
+            else:
+                key = (str(src["repo"]), src.get("config"))
+            by_repo_cfg.setdefault(key, []).append(cls)
 
     try:
         from datasets import load_dataset
     except ImportError:
         load_dataset = None  # type: ignore[assignment]
 
-    for repo_id, repo_classes in by_repo.items():
-        print(f"[dataset] Streaming HuggingFace dataset: {repo_id}")
+    for repo_idx, ((repo_id, cfg_name), repo_classes) in enumerate(by_repo_cfg.items()):
+        print(f"[dataset] Streaming HuggingFace dataset: {repo_id} (config={cfg_name or 'default'})")
         stream_ok = False
         if load_dataset is not None:
             try:
-                ds = load_dataset(repo_id, split="train", streaming=True)
+                ds_kwargs: dict = {"split": "train", "streaming": True}
+                if cfg_name:
+                    ds = load_dataset(repo_id, cfg_name, **ds_kwargs)
+                else:
+                    ds = load_dataset(repo_id, **ds_kwargs)
                 label_feature = ds.features.get("label") if hasattr(ds, "features") else None
                 for idx, row in enumerate(ds):
                     img = row.get("image")
@@ -254,7 +266,9 @@ def _ingest_huggingface_classes(
                             dest_dir = raw_dir / target_lbl
                             dest_dir.mkdir(parents=True, exist_ok=True)
                             img.convert("RGB").save(
-                                dest_dir / f"hf_{idx:05d}.jpg", format="JPEG", quality=92
+                                dest_dir / f"hf_{repo_idx}_{idx:05d}.jpg",
+                                format="JPEG",
+                                quality=92,
                             )
                             counts[target_lbl] = counts.get(target_lbl, 0) + 1
                             break
@@ -291,17 +305,34 @@ def assemble_raw_dataset(
     classes = config["classes"]
 
     pv_targets = [c["plantvillage_dir"] for c in classes if c.get("plantvillage_dir")]
+    # Strictly held-out unseen plant species for Stage-2 OOD calibration/benchmarking (zero overlap with training classes)
     ood_pv_classes = [
-        "Apple___Apple_scab",
-        "Corn_(maize)___Common_rust_",
-        "Grape___Black_rot",
         "Peach___Bacterial_spot",
+        "Peach___healthy",
+        "Strawberry___Leaf_scorch",
+        "Strawberry___healthy",
+        "Cherry_(including_sour)___Powdery_mildew",
+        "Cherry_(including_sour)___healthy",
+        "Soybean___healthy",
+        "Squash___Powdery_mildew",
+        "Orange___Haunglongbing_(Citrus_greening)",
+    ]
+    ood_pd_classes = [
+        "Peach leaf",
+        "Strawberry leaf",
+        "Cherry leaf",
+        "Soyabean leaf",
+        "Squash Powdery mildew leaf",
     ]
     all_pv_targets = pv_targets + (ood_pv_classes if include_ood_crops else [])
     pv_color_dir = download_plantvillage_subset(all_pv_targets, cache_dir)
 
     pd_targets = [d for c in classes for d in c.get("plantdoc_dirs", [])]
-    pd_dir = download_plantdoc(cache_dir) if (include_plantdoc and pd_targets) else None
+    pd_dir = (
+        download_plantdoc(cache_dir)
+        if (include_plantdoc and (pd_targets or include_ood_crops))
+        else None
+    )
 
     if raw_dir.exists():
         shutil.rmtree(raw_dir)
@@ -366,9 +397,20 @@ def assemble_raw_dataset(
             if src_dir.exists():
                 dest = ood_dir / ood_cls
                 dest.mkdir(parents=True, exist_ok=True)
-                for idx, img_path in enumerate(sorted(src_dir.iterdir())[:60]):
+                for idx, img_path in enumerate(sorted(src_dir.iterdir())[:45]):
                     if img_path.is_file() and img_path.suffix.lower() in IMAGE_EXTENSIONS:
                         shutil.copy2(img_path, dest / f"ood_{idx:04d}{img_path.suffix.lower()}")
+        if pd_dir is not None:
+            for pd_ood_cls in ood_pd_classes:
+                dest = ood_dir / f"PlantDoc_{pd_ood_cls.replace(' ', '_')}"
+                dest.mkdir(parents=True, exist_ok=True)
+                _extract_plantdoc_blobs(
+                    pd_dir=pd_dir,
+                    target_subdirs=[pd_ood_cls],
+                    dest_cls_dir=dest,
+                    start_idx=0,
+                    max_blobs=30,
+                )
         print(f"[dataset] Assembled unseen OOD crops under {ood_dir}")
 
     return summary
