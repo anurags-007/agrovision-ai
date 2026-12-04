@@ -7,6 +7,8 @@ import io
 import json
 import shutil
 import subprocess
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -171,7 +173,27 @@ def _ingest_hf_zip_fallback(
 
     if not zip_local.exists():
         print(f"[dataset] Downloading HuggingFace zip archive: {zip_url}")
-        urllib.request.urlretrieve(zip_url, zip_local)
+        downloaded = False
+        for attempt in range(1, 6):
+            try:
+                urllib.request.urlretrieve(zip_url, zip_local)
+                downloaded = True
+                break
+            except (urllib.error.URLError, OSError, TimeoutError) as exc:
+                print(f"[dataset] Download attempt {attempt}/5 failed ({exc}); retrying...")
+                time.sleep(min(2 * attempt, 10))
+        if not downloaded:
+            try:
+                from huggingface_hub import hf_hub_download
+
+                cached_hub = Path(
+                    hf_hub_download(repo_id=repo_id, filename=zip_rel, repo_type="dataset")
+                )
+                shutil.copy2(cached_hub, zip_local)
+                downloaded = True
+            except (ImportError, OSError, RuntimeError, ValueError) as exc:
+                print(f"[dataset] hf_hub_download fallback failed for {zip_rel}: {exc}")
+                return False
 
     extracted_any = False
     with zipfile.ZipFile(zip_local, "r") as zf:
