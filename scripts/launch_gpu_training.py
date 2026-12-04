@@ -89,7 +89,7 @@ def _poll_and_install_kaggle_output(
         out = (proc.stdout + proc.stderr).strip()
         print(f"[kaggle status] {out}")
         lowered = out.lower()
-        if "complete" in lowered:
+        if "kernelworkerstatus.complete" in lowered or (proc.returncode == 0 and "complete" in lowered):
             downloads_dir = Path.home() / "Downloads"
             downloads_dir.mkdir(parents=True, exist_ok=True)
             from kaggle.api.kaggle_api_extended import KaggleApi
@@ -121,7 +121,7 @@ def _poll_and_install_kaggle_output(
                 check=True,
             )
             return
-        if "error" in lowered or "cancel" in lowered:
+        if "kernelworkerstatus.error" in lowered or "kernelworkerstatus.cancel" in lowered:
             raise RuntimeError(f"Kaggle kernel failed or was cancelled: {out}")
         time.sleep(poll_seconds)
     raise TimeoutError(f"Timed out waiting for Kaggle kernel {kernel_id} after {timeout_minutes}m.")

@@ -461,13 +461,13 @@ def test_admin_confusion_matrix_and_agronomist_role(client: TestClient):
 
 
 def test_health_telemetry_crop_gating_and_seed_admin(client: TestClient, monkeypatch: pytest.MonkeyPatch):
-    # Active crop gating checks (all 9 crops / 25 classes active, plus subset coming_soon helper check)
+    # Active crop gating checks (all 10 crops / 38 classes active, plus subset coming_soon helper check)
     from backend.app.services.recommendation_engine import list_supported_crops
 
     all_crops = client.get("/api/crops").json()
     active_crops = client.get("/api/crops?active_only=true").json()
-    assert len(all_crops) == 9
-    assert len(active_crops) == 9
+    assert len(all_crops) == 10
+    assert len(active_crops) == 10
     assert all(c["status"] == "active" and c["is_supported"] is True for c in all_crops)
     assert all(c["is_supported"] is True for c in active_crops)
     subset_crops = list_supported_crops(active_labels={"Tomato___healthy"})

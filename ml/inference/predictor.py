@@ -170,15 +170,13 @@ class DiseasePredictor:
 
     def _logits_to_probs(self, logits_np: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         scaled = logits_np / max(self.temperature, 0.25)
+        shifted = scaled - np.max(scaled)
+        exp = np.exp(shifted)
+        softmax_dist = exp / np.sum(exp)
         if self.loss_mode in {"multi_label", "focal_multi_label"}:
-            probs = 1.0 / (1.0 + np.exp(-scaled))
-            norm_dist = probs / np.maximum(probs.sum(), 1e-8)
-        else:
-            shifted = scaled - np.max(scaled)
-            exp = np.exp(shifted)
-            probs = exp / np.sum(exp)
-            norm_dist = probs
-        return probs, norm_dist
+            probs = 1.0 / (1.0 + np.exp(-np.clip(scaled, -40.0, 40.0)))
+            return probs, softmax_dist
+        return softmax_dist, softmax_dist
 
     def predict(self, image_source: str | Path | bytes) -> PredictionResult:
         """Run quality gate -> Stage-1 leaf filter -> ONNX/PyTorch adaptive TTA -> Stage-2 OOD -> severity."""

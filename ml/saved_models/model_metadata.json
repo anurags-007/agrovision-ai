@@ -1,16 +1,18 @@
 {
-  "model_version": "efficientnet_v2_s-v1.0.0",
-  "arch": "efficientnet_v2_s",
-  "loss_mode": "multi_label",
-  "checkpoint_path": "ml/saved_models/best_efficientnet_v2_s.pt",
+  "model_version": "convnext_tiny-v1.0.0",
+  "arch": "convnext_tiny",
+  "loss_mode": "focal_multi_label",
+  "checkpoint_path": "ml/saved_models/best_convnext_tiny.pt",
   "image_size": 224,
-  "temperature": 1.1553,
+  "temperature": 0.7774,
   "labels": [
     "Tomato___Bacterial_spot",
     "Tomato___Early_blight",
     "Tomato___Late_blight",
     "Tomato___Leaf_Mold",
     "Tomato___Septoria_leaf_spot",
+    "Tomato___Spider_mites",
+    "Tomato___Yellow_Leaf_Curl_Virus",
     "Tomato___healthy",
     "Potato___Early_blight",
     "Potato___Late_blight",
@@ -19,18 +21,29 @@
     "Pepper_bell___healthy",
     "Corn___Common_rust",
     "Corn___Northern_Leaf_Blight",
+    "Corn___Gray_Leaf_Spot",
     "Corn___healthy",
     "Apple___Apple_scab",
     "Apple___Black_rot",
+    "Apple___Cedar_apple_rust",
     "Apple___healthy",
     "Grape___Black_rot",
+    "Grape___Esca_Black_Measles",
+    "Grape___Leaf_blight",
     "Grape___healthy",
     "Rice___Leaf_Blast",
+    "Rice___Brown_Spot",
+    "Rice___Bacterial_Leaf_Blight",
     "Rice___healthy",
     "Wheat___Yellow_Rust",
+    "Wheat___Brown_Rust",
     "Wheat___healthy",
     "Cotton___Bacterial_Blight",
-    "Cotton___healthy"
+    "Cotton___Leaf_Curl_Virus",
+    "Cotton___healthy",
+    "Mango___Anthracnose",
+    "Mango___Powdery_Mildew",
+    "Mango___healthy"
   ],
   "classes": [
     {
@@ -81,6 +94,26 @@
       "plantvillage_dir": "Tomato___Septoria_leaf_spot",
       "plantdoc_dirs": [
         "Tomato Septoria leaf spot"
+      ]
+    },
+    {
+      "label": "Tomato___Spider_mites",
+      "crop": "Tomato",
+      "disease": "Two-Spotted Spider Mite",
+      "is_healthy": false,
+      "plantvillage_dir": "Tomato___Spider_mites Two-spotted_spider_mite",
+      "plantdoc_dirs": [
+        "Tomato two spotted spider mites leaf"
+      ]
+    },
+    {
+      "label": "Tomato___Yellow_Leaf_Curl_Virus",
+      "crop": "Tomato",
+      "disease": "Yellow Leaf Curl Virus",
+      "is_healthy": false,
+      "plantvillage_dir": "Tomato___Tomato_Yellow_Leaf_Curl_Virus",
+      "plantdoc_dirs": [
+        "Tomato leaf yellow virus"
       ]
     },
     {
@@ -166,6 +199,16 @@
       ]
     },
     {
+      "label": "Corn___Gray_Leaf_Spot",
+      "crop": "Maize (Corn)",
+      "disease": "Gray Leaf Spot",
+      "is_healthy": false,
+      "plantvillage_dir": "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot",
+      "plantdoc_dirs": [
+        "Corn Gray leaf spot"
+      ]
+    },
+    {
       "label": "Corn___healthy",
       "crop": "Maize (Corn)",
       "disease": "Healthy",
@@ -196,6 +239,16 @@
       "plantdoc_dirs": []
     },
     {
+      "label": "Apple___Cedar_apple_rust",
+      "crop": "Apple",
+      "disease": "Cedar Apple Rust",
+      "is_healthy": false,
+      "plantvillage_dir": "Apple___Cedar_apple_rust",
+      "plantdoc_dirs": [
+        "Apple rust leaf"
+      ]
+    },
+    {
       "label": "Apple___healthy",
       "crop": "Apple",
       "disease": "Healthy",
@@ -216,6 +269,22 @@
       ]
     },
     {
+      "label": "Grape___Esca_Black_Measles",
+      "crop": "Grape",
+      "disease": "Esca (Black Measles)",
+      "is_healthy": false,
+      "plantvillage_dir": "Grape___Esca_(Black_Measles)",
+      "plantdoc_dirs": []
+    },
+    {
+      "label": "Grape___Leaf_blight",
+      "crop": "Grape",
+      "disease": "Leaf Blight (Isariopsis)",
+      "is_healthy": false,
+      "plantvillage_dir": "Grape___Leaf_blight_(Isariopsis_Leaf_Spot)",
+      "plantdoc_dirs": []
+    },
+    {
       "label": "Grape___healthy",
       "crop": "Grape",
       "disease": "Healthy",
@@ -232,11 +301,36 @@
       "is_healthy": false,
       "plantvillage_dir": null,
       "plantdoc_dirs": [],
-      "hf_dataset": "Project-AgML/rice_leaf_disease_classification_bd",
+      "hf_dataset": "Project-AgML/rice_leaf_disease_classification",
       "hf_label_match": [
         "leaf_blast",
-        "leaf blast",
-        "blast"
+        "leaf blast"
+      ]
+    },
+    {
+      "label": "Rice___Brown_Spot",
+      "crop": "Rice",
+      "disease": "Brown Spot",
+      "is_healthy": false,
+      "plantvillage_dir": null,
+      "plantdoc_dirs": [],
+      "hf_dataset": "Project-AgML/rice_leaf_disease_classification",
+      "hf_label_match": [
+        "brown_spot",
+        "brown spot"
+      ]
+    },
+    {
+      "label": "Rice___Bacterial_Leaf_Blight",
+      "crop": "Rice",
+      "disease": "Bacterial Leaf Blight",
+      "is_healthy": false,
+      "plantvillage_dir": null,
+      "plantdoc_dirs": [],
+      "hf_dataset": "Project-AgML/rice_leaf_disease_classification",
+      "hf_label_match": [
+        "bacterial_leaf_blight",
+        "bacterial leaf blight"
       ]
     },
     {
@@ -246,8 +340,9 @@
       "is_healthy": true,
       "plantvillage_dir": null,
       "plantdoc_dirs": [],
-      "hf_dataset": "Project-AgML/rice_leaf_disease_classification_bd",
+      "hf_dataset": "Project-AgML/rice_leaf_disease_classification",
       "hf_label_match": [
+        "healthy_rice_leaf",
         "healthy"
       ]
     },
@@ -260,9 +355,22 @@
       "plantdoc_dirs": [],
       "hf_dataset": "musfiqurtuhin/BCDD",
       "hf_label_match": [
+        "wheat yellow rust",
         "yellow rust",
-        "stripe rust",
-        "wheat_yellow_rust"
+        "stripe rust"
+      ]
+    },
+    {
+      "label": "Wheat___Brown_Rust",
+      "crop": "Wheat",
+      "disease": "Brown (Leaf) Rust",
+      "is_healthy": false,
+      "plantvillage_dir": null,
+      "plantdoc_dirs": [],
+      "hf_dataset": "musfiqurtuhin/BCDD",
+      "hf_label_match": [
+        "wheat brown rust",
+        "brown rust"
       ]
     },
     {
@@ -285,10 +393,33 @@
       "is_healthy": false,
       "plantvillage_dir": null,
       "plantdoc_dirs": [],
-      "hf_dataset": "Project-AgML/cotton_leaf_disease_classification",
+      "hf_datasets": [
+        {
+          "repo": "Project-AgML/cotton_leaf_disease_classification_bangladesh_2",
+          "config": "raw"
+        },
+        {
+          "repo": "Project-AgML/cotton_leaf_disease_classification",
+          "config": "raw"
+        }
+      ],
       "hf_label_match": [
         "bacterial blight",
         "bacterial_blight"
+      ]
+    },
+    {
+      "label": "Cotton___Leaf_Curl_Virus",
+      "crop": "Cotton",
+      "disease": "Leaf Curl Virus",
+      "is_healthy": false,
+      "plantvillage_dir": null,
+      "plantdoc_dirs": [],
+      "hf_dataset": "Project-AgML/cotton_leaf_disease_classification_bangladesh_2",
+      "hf_config": "raw",
+      "hf_label_match": [
+        "curl virus",
+        "leaf curl"
       ]
     },
     {
@@ -298,21 +429,71 @@
       "is_healthy": true,
       "plantvillage_dir": null,
       "plantdoc_dirs": [],
-      "hf_dataset": "Project-AgML/cotton_leaf_disease_classification",
+      "hf_datasets": [
+        {
+          "repo": "Project-AgML/cotton_leaf_disease_classification_bangladesh_2",
+          "config": "raw"
+        },
+        {
+          "repo": "Project-AgML/cotton_leaf_disease_classification",
+          "config": "raw"
+        }
+      ],
+      "hf_label_match": [
+        "healthy leaf",
+        "healthy_leaf",
+        "healthy"
+      ]
+    },
+    {
+      "label": "Mango___Anthracnose",
+      "crop": "Mango",
+      "disease": "Anthracnose",
+      "is_healthy": false,
+      "plantvillage_dir": null,
+      "plantdoc_dirs": [],
+      "hf_dataset": "Project-AgML/MangoLeafBD_disease_classification",
+      "hf_label_match": [
+        "anthracnose"
+      ]
+    },
+    {
+      "label": "Mango___Powdery_Mildew",
+      "crop": "Mango",
+      "disease": "Powdery Mildew",
+      "is_healthy": false,
+      "plantvillage_dir": null,
+      "plantdoc_dirs": [],
+      "hf_dataset": "Project-AgML/MangoLeafBD_disease_classification",
+      "hf_label_match": [
+        "powdery mildew",
+        "powdery_mildew"
+      ]
+    },
+    {
+      "label": "Mango___healthy",
+      "crop": "Mango",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "plantvillage_dir": null,
+      "plantdoc_dirs": [],
+      "hf_dataset": "Project-AgML/MangoLeafBD_disease_classification",
       "hf_label_match": [
         "healthy"
       ]
     }
   ],
   "test_metrics": {
-    "accuracy": 0.9799,
-    "precision_macro": 0.9809,
-    "recall_macro": 0.9833,
-    "f1_macro": 0.982,
-    "f1_weighted": 0.9799,
-    "roc_auc_ovr_macro": 0.9999,
-    "ece_before_calibration": 0.0079,
-    "ece_after_calibration": 0.0082
+    "accuracy": 0.9739,
+    "precision_macro": 0.9775,
+    "recall_macro": 0.9743,
+    "f1_macro": 0.9757,
+    "f1_weighted": 0.9738,
+    "field_accuracy": 0.9229,
+    "field_f1_macro": 0.7753,
+    "roc_auc_ovr_macro": 0.9996,
+    "ece_before_calibration": 0.0134,
+    "ece_after_calibration": 0.0096
   },
   "confidence_threshold": 0.55,
   "entropy_threshold": 0.65
