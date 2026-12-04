@@ -15,7 +15,7 @@ const OOD_LEAF = path.join(
   "ml",
   "dataset",
   "ood",
-  "Apple___Apple_scab",
+  "Peach___Bacterial_spot",
   "ood_000.jpg"
 );
 const SCREENSHOTS_DIR = path.join(ROOT_DIR, "docs", "screenshots");
@@ -162,8 +162,8 @@ test.describe("AgroVision AI End-to-End Verification", () => {
     await expect(
       page.getByRole("heading", { name: /Admin System & Model Console/i })
     ).toBeVisible();
-    await expect(page.getByText(/92\.95%/i)).toBeVisible();
-    await expect(page.getByText(/mobilenet_v3_large/i).first()).toBeVisible();
+    await expect(page.getByText(/97\.39%/i)).toBeVisible();
+    await expect(page.getByText(/convnext_tiny/i).first()).toBeVisible();
     if (isDesktop) {
       await expect(page.getByAltText(/Test Confusion Matrix/i)).toBeVisible();
       await page.screenshot({
