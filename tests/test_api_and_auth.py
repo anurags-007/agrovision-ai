@@ -461,12 +461,17 @@ def test_admin_confusion_matrix_and_agronomist_role(client: TestClient):
 
 
 def test_health_telemetry_crop_gating_and_seed_admin(client: TestClient, monkeypatch: pytest.MonkeyPatch):
-    # Active crop gating checks
+    # Active crop gating checks (all 9 crops / 25 classes active, plus subset coming_soon helper check)
+    from backend.app.services.recommendation_engine import list_supported_crops
+
     all_crops = client.get("/api/crops").json()
     active_crops = client.get("/api/crops?active_only=true").json()
-    assert any(c["status"] == "coming_soon" and c["is_supported"] is False for c in all_crops)
+    assert len(all_crops) == 9
+    assert len(active_crops) == 9
+    assert all(c["status"] == "active" and c["is_supported"] is True for c in all_crops)
     assert all(c["is_supported"] is True for c in active_crops)
-    assert len(active_crops) == 3
+    subset_crops = list_supported_crops(active_labels={"Tomato___healthy"})
+    assert any(c["status"] == "coming_soon" and c["is_supported"] is False for c in subset_crops)
 
     # /api/health reports telemetry & returns 503 when configured Redis is unreachable
     ok_health = client.get("/api/health")

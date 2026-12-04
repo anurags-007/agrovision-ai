@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     rate_limit_auth: str = "20/minute"
 
     model_metadata_path: str = str(ROOT_DIR / "ml" / "saved_models" / "model_metadata.json")
-    model_path: str = str(ROOT_DIR / "ml" / "saved_models" / "best_mobilenet_v3_large.pt")
+    model_path: str = ""
     dataset_report_path: str = str(ROOT_DIR / "ml" / "dataset" / "processed" / "dataset_report.json")
     confidence_threshold: float = 0.55
     entropy_threshold: float = 0.65

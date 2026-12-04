@@ -70,6 +70,11 @@ def health_check(response: Response, db: DbSession) -> HealthResponse:
     model_loaded = False
     model_version = None
     supported_classes = 0
+    model_dir = (
+        Path(settings.model_path).parent
+        if settings.model_path
+        else Path(settings.model_metadata_path).parent
+    )
     ml_runtime: dict = {
         "loaded": False,
         "arch": None,
@@ -79,10 +84,10 @@ def health_check(response: Response, db: DbSession) -> HealthResponse:
         "leaf_detector_mode": None,
         "severity_mode": (
             "learned_unet_onnx"
-            if (Path(settings.model_path).parent / "severity_unet.onnx").exists()
+            if (model_dir / "severity_unet.onnx").exists()
             else (
                 "learned_unet"
-                if (Path(settings.model_path).parent / "severity_unet.pt").exists()
+                if (model_dir / "severity_unet.pt").exists()
                 else "opencv_hsv_fallback"
             )
         ),

@@ -87,12 +87,17 @@ def test_transforms_output_shape():
     assert tuple(t_eval.shape) == (3, 224, 224)
 
 
-def test_experimental_severity_estimation():
-    # Healthy green leaf on white background
+def test_experimental_severity_estimation(tmp_path):
+    # Healthy green leaf on white background (explicit HSV fallback + active ONNX/default path)
     arr = np.full((256, 256, 3), 245, dtype=np.uint8)
     arr[40:216, 40:216] = [40, 160, 45]
+    hsv_healthy = estimate_leaf_severity(Image.fromarray(arr), unet_path=tmp_path / "missing_unet.pt")
+    assert hsv_healthy.is_experimental is True
+    assert hsv_healthy.segmentation_method == "opencv_hsv_fallback"
+    assert hsv_healthy.severity_category == "Healthy"
+    assert hsv_healthy.affected_leaf_area_pct < 2.0
+
     healthy_est = estimate_leaf_severity(Image.fromarray(arr))
-    assert healthy_est.is_experimental is True
     assert healthy_est.severity_category == "Healthy"
     assert healthy_est.affected_leaf_area_pct < 2.0
     assert healthy_est.overlay_mask_base64 is not None

@@ -37,16 +37,25 @@ def test_model_architectures_forward_pass():
     assert tuple(unet(seg_x).shape) == (1, 3, 256, 256)
 
 
-def test_leaf_prefilter_rejects_blank_and_accepts_foliage():
-    filt = LeafPreFilter()
+def test_leaf_prefilter_rejects_blank_and_accepts_foliage(tmp_path: Path):
+    contour_filt = LeafPreFilter(weights_path=tmp_path / "missing_leaf_detector.pt")
     blue_frame = Image.new("RGB", (224, 224), color=(20, 40, 220))
-    res_bad = filt.inspect(blue_frame)
-    assert res_bad.is_leaf is False
+    assert contour_filt.inspect(blue_frame).is_leaf is False
 
     leaf_arr = np.full((224, 224, 3), 240, dtype=np.uint8)
     leaf_arr[40:180, 50:170] = [45, 165, 50]
-    res_ok = filt.inspect(Image.fromarray(leaf_arr))
-    assert res_ok.is_leaf is True
+    assert contour_filt.inspect(Image.fromarray(leaf_arr)).is_leaf is True
+
+    learned_filt = LeafPreFilter()
+    assert learned_filt.inspect(blue_frame).is_leaf is False
+    if learned_filt.mode == "learned_onnx" and MANIFEST_PATH.exists():
+        with MANIFEST_PATH.open("r", encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                img_p = ROOT_DIR / row["filepath"]
+                if row["split"] == "test" and img_p.exists():
+                    with Image.open(img_p) as im:
+                        assert learned_filt.inspect(im.convert("RGB")).is_leaf is True
+                    break
 
 
 def test_temperature_scaling_reduces_or_maintains_nll():

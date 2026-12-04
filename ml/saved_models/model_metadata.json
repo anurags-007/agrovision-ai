@@ -1,9 +1,10 @@
 {
-  "model_version": "mobilenet_v3_large-v1.0.0",
-  "arch": "mobilenet_v3_large",
-  "checkpoint_path": "ml/saved_models/best_mobilenet_v3_large.pt",
+  "model_version": "efficientnet_v2_s-v1.0.0",
+  "arch": "efficientnet_v2_s",
+  "loss_mode": "multi_label",
+  "checkpoint_path": "ml/saved_models/best_efficientnet_v2_s.pt",
   "image_size": 224,
-  "temperature": 0.6298,
+  "temperature": 1.1553,
   "labels": [
     "Tomato___Bacterial_spot",
     "Tomato___Early_blight",
@@ -15,7 +16,21 @@
     "Potato___Late_blight",
     "Potato___healthy",
     "Pepper_bell___Bacterial_spot",
-    "Pepper_bell___healthy"
+    "Pepper_bell___healthy",
+    "Corn___Common_rust",
+    "Corn___Northern_Leaf_Blight",
+    "Corn___healthy",
+    "Apple___Apple_scab",
+    "Apple___Black_rot",
+    "Apple___healthy",
+    "Grape___Black_rot",
+    "Grape___healthy",
+    "Rice___Leaf_Blast",
+    "Rice___healthy",
+    "Wheat___Yellow_Rust",
+    "Wheat___healthy",
+    "Cotton___Bacterial_Blight",
+    "Cotton___healthy"
   ],
   "classes": [
     {
@@ -104,7 +119,11 @@
       "disease": "Healthy",
       "is_healthy": true,
       "plantvillage_dir": "Potato___healthy",
-      "plantdoc_dirs": []
+      "plantdoc_dirs": [],
+      "hf_dataset": "Project-AgML/potato_leaf_disease_classification",
+      "hf_label_match": [
+        "healthy"
+      ]
     },
     {
       "label": "Pepper_bell___Bacterial_spot",
@@ -125,17 +144,175 @@
       "plantdoc_dirs": [
         "Bell_pepper leaf"
       ]
+    },
+    {
+      "label": "Corn___Common_rust",
+      "crop": "Maize (Corn)",
+      "disease": "Common Rust",
+      "is_healthy": false,
+      "plantvillage_dir": "Corn_(maize)___Common_rust_",
+      "plantdoc_dirs": [
+        "Corn rust leaf"
+      ]
+    },
+    {
+      "label": "Corn___Northern_Leaf_Blight",
+      "crop": "Maize (Corn)",
+      "disease": "Northern Leaf Blight",
+      "is_healthy": false,
+      "plantvillage_dir": "Corn_(maize)___Northern_Leaf_Blight",
+      "plantdoc_dirs": [
+        "Corn leaf blight"
+      ]
+    },
+    {
+      "label": "Corn___healthy",
+      "crop": "Maize (Corn)",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "plantvillage_dir": "Corn_(maize)___healthy",
+      "plantdoc_dirs": [],
+      "hf_dataset": "Project-AgML/maize_disease_classification",
+      "hf_label_match": [
+        "healthy"
+      ]
+    },
+    {
+      "label": "Apple___Apple_scab",
+      "crop": "Apple",
+      "disease": "Apple Scab",
+      "is_healthy": false,
+      "plantvillage_dir": "Apple___Apple_scab",
+      "plantdoc_dirs": [
+        "Apple Scab Leaf"
+      ]
+    },
+    {
+      "label": "Apple___Black_rot",
+      "crop": "Apple",
+      "disease": "Black Rot",
+      "is_healthy": false,
+      "plantvillage_dir": "Apple___Black_rot",
+      "plantdoc_dirs": []
+    },
+    {
+      "label": "Apple___healthy",
+      "crop": "Apple",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "plantvillage_dir": "Apple___healthy",
+      "plantdoc_dirs": [
+        "Apple leaf"
+      ]
+    },
+    {
+      "label": "Grape___Black_rot",
+      "crop": "Grape",
+      "disease": "Black Rot",
+      "is_healthy": false,
+      "plantvillage_dir": "Grape___Black_rot",
+      "plantdoc_dirs": [
+        "grape leaf black rot"
+      ]
+    },
+    {
+      "label": "Grape___healthy",
+      "crop": "Grape",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "plantvillage_dir": "Grape___healthy",
+      "plantdoc_dirs": [
+        "grape leaf"
+      ]
+    },
+    {
+      "label": "Rice___Leaf_Blast",
+      "crop": "Rice",
+      "disease": "Leaf Blast",
+      "is_healthy": false,
+      "plantvillage_dir": null,
+      "plantdoc_dirs": [],
+      "hf_dataset": "Project-AgML/rice_leaf_disease_classification_bd",
+      "hf_label_match": [
+        "leaf_blast",
+        "leaf blast",
+        "blast"
+      ]
+    },
+    {
+      "label": "Rice___healthy",
+      "crop": "Rice",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "plantvillage_dir": null,
+      "plantdoc_dirs": [],
+      "hf_dataset": "Project-AgML/rice_leaf_disease_classification_bd",
+      "hf_label_match": [
+        "healthy"
+      ]
+    },
+    {
+      "label": "Wheat___Yellow_Rust",
+      "crop": "Wheat",
+      "disease": "Yellow (Stripe) Rust",
+      "is_healthy": false,
+      "plantvillage_dir": null,
+      "plantdoc_dirs": [],
+      "hf_dataset": "musfiqurtuhin/BCDD",
+      "hf_label_match": [
+        "yellow rust",
+        "stripe rust",
+        "wheat_yellow_rust"
+      ]
+    },
+    {
+      "label": "Wheat___healthy",
+      "crop": "Wheat",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "plantvillage_dir": null,
+      "plantdoc_dirs": [],
+      "hf_dataset": "musfiqurtuhin/BCDD",
+      "hf_label_match": [
+        "wheat healthy",
+        "wheat_healthy"
+      ]
+    },
+    {
+      "label": "Cotton___Bacterial_Blight",
+      "crop": "Cotton",
+      "disease": "Bacterial Blight",
+      "is_healthy": false,
+      "plantvillage_dir": null,
+      "plantdoc_dirs": [],
+      "hf_dataset": "Project-AgML/cotton_leaf_disease_classification",
+      "hf_label_match": [
+        "bacterial blight",
+        "bacterial_blight"
+      ]
+    },
+    {
+      "label": "Cotton___healthy",
+      "crop": "Cotton",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "plantvillage_dir": null,
+      "plantdoc_dirs": [],
+      "hf_dataset": "Project-AgML/cotton_leaf_disease_classification",
+      "hf_label_match": [
+        "healthy"
+      ]
     }
   ],
   "test_metrics": {
-    "accuracy": 0.9295,
-    "precision_macro": 0.9322,
-    "recall_macro": 0.9331,
-    "f1_macro": 0.9321,
-    "f1_weighted": 0.9296,
-    "roc_auc_ovr_macro": 0.9964,
-    "ece_before_calibration": 0.0792,
-    "ece_after_calibration": 0.0264
+    "accuracy": 0.9799,
+    "precision_macro": 0.9809,
+    "recall_macro": 0.9833,
+    "f1_macro": 0.982,
+    "f1_weighted": 0.9799,
+    "roc_auc_ovr_macro": 0.9999,
+    "ece_before_calibration": 0.0079,
+    "ece_after_calibration": 0.0082
   },
   "confidence_threshold": 0.55,
   "entropy_threshold": 0.65
