@@ -129,6 +129,9 @@ export function HistoryPage() {
         <div className="relative min-w-[220px] flex-1">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <input
+            id="history-search-input"
+            name="searchQuery"
+            aria-label={t("history.searchPlaceholder")}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -139,6 +142,9 @@ export function HistoryPage() {
         </div>
 
         <select
+          id="history-crop-filter"
+          name="cropFilter"
+          aria-label={t("history.allCrops")}
           value={cropFilter}
           onChange={(e) => {
             setLoading(true);
@@ -156,9 +162,13 @@ export function HistoryPage() {
           <option value="Rice">{t("crops.Rice")}</option>
           <option value="Wheat">{t("crops.Wheat")}</option>
           <option value="Cotton">{t("crops.Cotton")}</option>
+          <option value="Mango">{t("crops.Mango")}</option>
         </select>
 
         <select
+          id="history-health-filter"
+          name="healthFilter"
+          aria-label={t("history.allStatuses")}
           value={healthFilter}
           onChange={(e) => {
             setLoading(true);

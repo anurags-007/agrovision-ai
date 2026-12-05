@@ -95,7 +95,7 @@ export function AdminPage() {
     : [];
   const runtime = health?.ml_runtime ?? null;
   const hasFallback =
-    overview.model_info.supported_classes < 25 ||
+    overview.model_info.supported_classes < 38 ||
     runtime?.leaf_detector_mode === "contour_foliage_prefilter" ||
     runtime?.severity_mode === "opencv_hsv_fallback" ||
     runtime?.runtime_backend === "pytorch";
@@ -151,7 +151,7 @@ export function AdminPage() {
           <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-amber-900">
             <span>{t("admin.installHint")}</span>
             <code className="rounded bg-amber-100 px-2 py-0.5 font-mono text-[11px] font-semibold">
-              python scripts/install_trained_weights.py --zip-path &lt;colab_outputs.zip&gt;
+              python scripts/install_trained_weights.py --zip-path &lt;agrovision_gpu_artifacts.zip&gt;
             </code>
           </div>
         )}
@@ -302,6 +302,8 @@ export function AdminPage() {
                   <td className="py-3 pr-4 text-slate-600">{u.email}</td>
                   <td className="py-3 pr-4">
                     <select
+                      id={`user-role-${u.id}`}
+                      name={`role_${u.id}`}
                       aria-label={`Role for ${u.email}`}
                       value={u.role}
                       onChange={(e) =>

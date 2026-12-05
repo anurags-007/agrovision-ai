@@ -12,7 +12,7 @@ import {
 } from "../utils/offlineQueue";
 
 export function DetectPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
@@ -69,6 +69,19 @@ export function DetectPage() {
 
   useEffect(() => {
     let active = true;
+    api
+      .getCrops()
+      .then((list) => {
+        if (active) setCrops(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [i18n.language]);
+
+  useEffect(() => {
+    let active = true;
     listOfflineScans()
       .then((items) => {
         if (active) setPendingCount(items.length);
@@ -76,12 +89,6 @@ export function DetectPage() {
       .catch(() => {
         if (active) setPendingCount(0);
       });
-    api
-      .getCrops()
-      .then((list) => {
-        if (active) setCrops(list);
-      })
-      .catch(() => {});
     const onOnline = () => {
       void syncQueue();
     };

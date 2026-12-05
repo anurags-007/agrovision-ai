@@ -129,6 +129,8 @@ export function ReviewsPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <select
+            id="reviews-status-filter"
+            name="reviewStatusFilter"
             aria-label="Review status filter"
             value={statusFilter}
             onChange={(e) => {
@@ -144,6 +146,9 @@ export function ReviewsPage() {
           </select>
 
           <input
+            id="reviews-max-confidence"
+            name="maxConfidence"
+            aria-label="Max confidence percentage"
             type="number"
             min={0}
             max={100}

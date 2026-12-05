@@ -77,6 +77,8 @@ export function Navbar() {
                 <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-xs text-slate-600">
                   <Globe className="h-3.5 w-3.5" />
                   <select
+                    id="nav-lang-select-auth"
+                    name="language"
                     aria-label="Language"
                     value={i18n.language}
                     onChange={(e) => changeLang(e.target.value)}
@@ -101,6 +103,8 @@ export function Navbar() {
               <div className="mr-2 inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-xs text-slate-600">
                 <Globe className="h-3.5 w-3.5" />
                 <select
+                  id="nav-lang-select-guest"
+                  name="language"
                   aria-label="Language"
                   value={i18n.language}
                   onChange={(e) => changeLang(e.target.value)}
@@ -125,8 +129,11 @@ export function Navbar() {
         </nav>
 
         <button
+          type="button"
           onClick={() => setOpen((v) => !v)}
           aria-label="Toggle menu"
+          aria-expanded={open}
+          aria-controls="mobile-nav-menu"
           className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 md:hidden"
         >
           {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -134,9 +141,11 @@ export function Navbar() {
       </div>
 
       {open && (
-        <div className="border-t border-slate-200 bg-white px-4 py-3 md:hidden">
+        <div id="mobile-nav-menu" className="border-t border-slate-200 bg-white px-4 py-3 md:hidden">
           <div className="flex flex-col gap-1.5">
             <select
+              id="nav-lang-select-mobile"
+              name="language"
               aria-label="Language mobile"
               value={i18n.language}
               onChange={(e) => changeLang(e.target.value)}

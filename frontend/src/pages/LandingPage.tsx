@@ -41,19 +41,23 @@ const FALLBACK_CROPS: CropSummary[] = [
 
 export function LandingPage() {
   const { user } = useAuth();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [crops, setCrops] = useState<CropSummary[]>(FALLBACK_CROPS);
 
   useEffect(() => {
+    let active = true;
     api
       .getCrops()
       .then((data) => {
-        if (data.length > 0) setCrops(data);
+        if (active && data.length > 0) setCrops(data);
       })
       .catch(() => {
         // Keep fallback summary if backend is unreachable
       });
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [i18n.language]);
 
   return (
     <div className="bg-slate-50">
@@ -110,7 +114,7 @@ export function LandingPage() {
           <FeatureCard
             icon={<Microscope className="h-6 w-6 text-brand-600" />}
             title="Calibrated AI + Severity Estimate"
-            desc="MobileNetV3 transfer learning with temperature scaling returns top-3 predictions, unknown-image rejection, and experimental OpenCV lesion area estimates."
+            desc="ConvNeXt / EfficientNetV2 ONNX transfer learning with temperature scaling returns top-3 predictions, multi-stage OOD rejection, and learned U-Net lesion severity segmentation."
           />
           <FeatureCard
             icon={<ShieldCheck className="h-6 w-6 text-brand-600" />}
@@ -151,7 +155,7 @@ export function LandingPage() {
           <div>
             <h2 className="text-2xl font-bold text-slate-900">Supported Crops & Conditions</h2>
             <p className="mt-1 text-sm text-slate-600">
-              Extensible multi-crop taxonomy trained on PlantVillage and field-sourced PlantDoc imagery.
+              Extensible multi-crop taxonomy trained on PlantVillage, field-sourced PlantDoc, and agricultural extension datasets across 10 major crops.
             </p>
           </div>
         </div>

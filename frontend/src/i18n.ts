@@ -164,7 +164,7 @@ const resources = {
         classifierRuntime: "Classifier Runtime",
         leafGate: "Stage-1 Leaf Detector",
         severitySeg: "Stage-4 Severity Mask",
-        installHint: "To unlock all 25 classes & ONNX UNet/Leaf weights from Colab/Kaggle, run:",
+        installHint: "To unlock all 38 classes & ONNX UNet/Leaf weights from Colab/Kaggle, run:",
       },
       result: {
         pdfReport: "PDF Report",
@@ -388,7 +388,7 @@ const resources = {
         classifierRuntime: "वर्गीकरण रनटाइम",
         leafGate: "स्टेज-1 पत्ती डिटेक्टर",
         severitySeg: "स्टेज-4 गंभीरता मास्क",
-        installHint: "Colab/Kaggle से सभी 25 वर्ग और ONNX UNet/Leaf वेट्स अनलॉक करने के लिए चलाएं:",
+        installHint: "Colab/Kaggle से सभी 38 वर्ग और ONNX UNet/Leaf वेट्स अनलॉक करने के लिए चलाएं:",
       },
       result: {
         pdfReport: "PDF रिपोर्ट",
@@ -612,7 +612,7 @@ const resources = {
         classifierRuntime: "वर्गीकरण रनटाइम",
         leafGate: "स्टेज-1 पान डिटेक्टर",
         severitySeg: "स्टेज-4 तीव्रता मास्क",
-        installHint: "Colab/Kaggle वरून सर्व 25 वर्ग आणि ONNX UNet/Leaf वेट्स अनलॉक करण्यासाठी चालवा:",
+        installHint: "Colab/Kaggle वरून सर्व 38 वर्ग आणि ONNX UNet/Leaf वेट्स अनलॉक करण्यासाठी चालवा:",
       },
       result: {
         pdfReport: "PDF अहवाल",
