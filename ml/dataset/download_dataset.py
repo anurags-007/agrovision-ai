@@ -433,6 +433,35 @@ def assemble_raw_dataset(
                     start_idx=0,
                     max_blobs=30,
                 )
+        if include_huggingface:
+            try:
+                from datasets import load_dataset
+
+                bg_ds = load_dataset(
+                    "Project-AgML/Plant_leaf_diseases_dataset_classification",
+                    split="train",
+                    streaming=True,
+                )
+                bg_feat = bg_ds.features.get("label") if hasattr(bg_ds, "features") else None
+                bg_dir = ood_dir / "Background_without_leaves"
+                bg_dir.mkdir(parents=True, exist_ok=True)
+                bg_saved = 0
+                for row in bg_ds:
+                    lbl = row.get("label")
+                    lbl_s = (
+                        bg_feat.int2str(lbl)
+                        if bg_feat is not None and hasattr(bg_feat, "int2str") and isinstance(lbl, int)
+                        else str(lbl)
+                    )
+                    if "background_without_leaves" in lbl_s.lower() and row.get("image") is not None:
+                        row["image"].convert("RGB").save(
+                            bg_dir / f"ood_bg_{bg_saved:04d}.jpg", format="JPEG", quality=90
+                        )
+                        bg_saved += 1
+                        if bg_saved >= 120:
+                            break
+            except (ImportError, OSError, RuntimeError, ValueError):
+                pass
         print(f"[dataset] Assembled unseen OOD crops under {ood_dir}")
 
     return summary

@@ -50,12 +50,14 @@ def install_weights_archive(
         raise FileNotFoundError("Extracted archive is missing model_metadata.json")
     metadata = json.loads(meta_path.read_text(encoding="utf-8"))
 
-    # Sync packaged dataset_report.json into ml/dataset/processed/ so Admin telemetry reflects active dataset
+    # Sync dataset_report.json between packaged weights and ml/dataset/processed/
     packaged_report = target_resolved / "dataset_report.json"
+    dest_report = ROOT_DIR / "ml" / "dataset" / "processed" / "dataset_report.json"
     if packaged_report.exists():
-        dest_report = ROOT_DIR / "ml" / "dataset" / "processed" / "dataset_report.json"
         dest_report.parent.mkdir(parents=True, exist_ok=True)
         dest_report.write_bytes(packaged_report.read_bytes())
+    elif dest_report.exists():
+        packaged_report.write_bytes(dest_report.read_bytes())
 
     summary: dict = {
         "extracted_count": len(extracted_files),

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Cpu, Database, ShieldCheck, Users } from "lucide-react";
+import { Cpu, Database, Download, ShieldCheck, Users } from "lucide-react";
 import { api } from "../services/api";
 import type { AdminOverview, HealthStatus, User } from "../types/api";
 
@@ -13,6 +13,7 @@ export function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [exportingBundle, setExportingBundle] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -68,6 +69,23 @@ export function AdminPage() {
       setUsers((prev) => prev.map((x) => (x.id === u.id ? updated : x)));
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Could not update user role.");
+    }
+  };
+
+  const handleExportActiveLearning = async () => {
+    setExportingBundle(true);
+    setActionError(null);
+    try {
+      await api.downloadAuthedFile(
+        "/admin/active-learning/export",
+        "agrovision_active_learning_bundle.zip"
+      );
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Failed to export active-learning dataset bundle."
+      );
+    } finally {
+      setExportingBundle(false);
     }
   };
 
@@ -271,6 +289,74 @@ export function AdminPage() {
                   </tbody>
                 </table>
               </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Active Learning & Agronomist Drift Telemetry */}
+      {overview.review_telemetry && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                {t("admin.activeLearningTitle")}
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {t("admin.activeLearningDesc")}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={exportingBundle}
+              onClick={() => void handleExportActiveLearning()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {exportingBundle ? t("admin.exportingBundle") : t("admin.exportActiveLearning")}
+            </button>
+          </div>
+          <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+            <InfoRow
+              label={t("admin.overrideRate")}
+              value={`${overview.review_telemetry.override_rate_pct.toFixed(1)}%`}
+            />
+            <InfoRow
+              label={t("admin.reviewedCount")}
+              value={String(overview.review_telemetry.total_reviewed)}
+            />
+            <InfoRow
+              label={t("admin.overriddenCount")}
+              value={String(overview.review_telemetry.overridden_count)}
+            />
+            <InfoRow
+              label={t("admin.pendingReviewCount")}
+              value={String(overview.review_telemetry.pending_review_count)}
+            />
+          </dl>
+          {overview.review_telemetry.top_overridden_classes.length > 0 && (
+            <div className="mt-4">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                {t("admin.topOverriddenClasses")}
+              </h3>
+              <ul className="mt-2 space-y-1.5 text-xs">
+                {overview.review_telemetry.top_overridden_classes.map((item, idx) => (
+                  <li
+                    key={`${item.predicted_label}-${item.corrected_label}-${idx}`}
+                    className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2"
+                  >
+                    <span className="font-medium text-slate-700">
+                      {item.predicted_label || "Unknown"} -&gt;{" "}
+                      <span className="font-semibold text-indigo-700">
+                        {item.corrected_label || "Unspecified"}
+                      </span>
+                    </span>
+                    <span className="font-mono font-semibold text-slate-600">
+                      {item.count}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
         </div>

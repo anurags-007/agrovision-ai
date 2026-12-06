@@ -79,6 +79,7 @@ export interface PredictionResult {
   top_predictions: TopPrediction[];
   co_infections?: TopPrediction[];
   severity?: SeverityEstimate | null;
+  saliency_map_base64?: string | null;
   quality: QualityReport;
   ood_diagnostics?: Record<string, unknown> | null;
   recommendations?: Recommendation | null;
@@ -163,6 +164,18 @@ export interface AdminOverview {
     rejected_scans: number;
     healthy_scans: number;
     diseased_scans: number;
+  };
+  review_telemetry?: {
+    total_reviewed: number;
+    verified_count: number;
+    overridden_count: number;
+    pending_review_count: number;
+    override_rate_pct: number;
+    top_overridden_classes: {
+      predicted_label: string | null;
+      corrected_label: string | null;
+      count: number;
+    }[];
   };
   model_info: {
     model_version: string | null;

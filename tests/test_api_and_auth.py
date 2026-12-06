@@ -159,12 +159,24 @@ def test_auth_lifecycle_refresh_verify_and_password_reset(client: TestClient):
     me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert me.json()["email_verified"] is True
 
-    # Refresh token rotation via HTTP-only cookie
-    ref_resp = client.post("/api/auth/refresh")
+    # Refresh token rotation requires valid X-CSRF-Token + allowed Origin
+    assert client.post("/api/auth/refresh").status_code == 403
+    csrf_tok = client.cookies.get("agrovision_csrf") or ""
+    assert csrf_tok
+    assert (
+        client.post(
+            "/api/auth/refresh",
+            headers={"X-CSRF-Token": csrf_tok, "Origin": "https://evil.example.com"},
+        ).status_code
+        == 403
+    )
+    ref_resp = client.post("/api/auth/refresh", headers={"X-CSRF-Token": csrf_tok})
     assert ref_resp.status_code == 200
-    assert ref_resp.json()["access_token"]
+    rotated_token = ref_resp.json()["access_token"]
+    assert rotated_token
+    csrf_tok = client.cookies.get("agrovision_csrf") or csrf_tok
 
-    # Forgot password & reset
+    # Forgot password & reset -> revokes BOTH refresh cookie AND previously issued access JWT (tv bump)
     fp = client.post("/api/auth/forgot-password", json={"email": "lifecycle@example.com"})
     assert fp.status_code == 200
     reset_tok = DEV_OUTBOX[-1]["token"]
@@ -174,17 +186,19 @@ def test_auth_lifecycle_refresh_verify_and_password_reset(client: TestClient):
     )
     assert rp.status_code == 200
 
-    # Refresh token revoked after password reset
-    assert client.post("/api/auth/refresh").status_code == 401
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {rotated_token}"}).status_code == 401
+    assert client.post("/api/auth/refresh", headers={"X-CSRF-Token": csrf_tok}).status_code == 401
 
-    # Login succeeds with new password, logout revokes refresh cookie
+    # Login succeeds with new password, logout checks CSRF and revokes refresh cookie
     new_login = client.post(
         "/api/auth/login",
         json={"email": "lifecycle@example.com", "password": "UpdatedPassword456"},
     )
     assert new_login.status_code == 200
-    assert client.post("/api/auth/logout").status_code == 200
-    assert client.post("/api/auth/refresh").status_code == 401
+    new_csrf = client.cookies.get("agrovision_csrf") or ""
+    assert client.post("/api/auth/logout").status_code == 403
+    assert client.post("/api/auth/logout", headers={"X-CSRF-Token": new_csrf}).status_code == 200
+    assert client.post("/api/auth/refresh", headers={"X-CSRF-Token": new_csrf}).status_code == 401
 
 
 def test_predict_validation_errors(client: TestClient):
@@ -581,8 +595,65 @@ def test_agronomist_scan_review_workflow(client: TestClient):
     assert override.json()["review_status"] == "overridden"
     assert override.json()["agronomist_diagnosis"] == "Tomato___Septoria_leaf_spot"
 
-    # Farmer sees updated review status & expert notes on scan detail
+    # Farmer sees updated review status & expert notes on scan detail + agronomist can export PDF
     detail = client.get(f"/api/history/{scan_id}", headers=farmer_headers)
     assert detail.status_code == 200
     assert detail.json()["review_status"] == "overridden"
     assert "pycnidia" in (detail.json()["agronomist_notes"] or "")
+    agron_pdf = client.get(f"/api/history/{scan_id}/report.pdf", headers=agron_headers)
+    assert agron_pdf.status_code == 200
+    assert agron_pdf.headers["content-type"] == "application/pdf"
+
+    # Admin overview telemetry & active-learning ZIP export + CSV formula escaping check
+    admin_token = client.post(
+        "/api/auth/login",
+        json={"email": "admin@agrovision.ai", "password": "AdminPass123!"},
+    ).json()["access_token"]
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+    ov = client.get("/api/admin/overview", headers=admin_headers).json()
+    assert ov["review_telemetry"]["overridden_count"] >= 1
+    assert ov["review_telemetry"]["override_rate_pct"] > 0.0
+
+    zip_resp = client.get("/api/admin/active-learning/export", headers=admin_headers)
+    assert zip_resp.status_code == 200
+    assert zip_resp.headers["content-type"] == "application/zip"
+    import zipfile
+
+    with zipfile.ZipFile(io.BytesIO(zip_resp.content)) as zf:
+        assert "manifest.jsonl" in zf.namelist()
+        manifest_text = zf.read("manifest.jsonl").decode("utf-8")
+        assert "Tomato___Septoria_leaf_spot" in manifest_text
+
+    # Spoofed CSV formula filename injection check
+    buf = io.BytesIO()
+    Image.new("RGB", (128, 128), (40, 120, 40)).save(buf, format="JPEG")
+    inj = client.post(
+        "/api/predict",
+        headers=farmer_headers,
+        files={"file": ("=CMD('calc').jpg", buf.getvalue(), "image/jpeg")},
+    )
+    assert inj.status_code == 200
+    csv_text = client.get("/api/history/export/csv", headers=farmer_headers).text
+    assert "'=CMD('calc').jpg" in csv_text
+
+
+def test_admin_deactivation_revokes_access_jwt_immediately(client: TestClient):
+    farmer_tok = _register_and_login(client, "revoke_target@example.com", "Target Farmer")
+    farmer_headers = {"Authorization": f"Bearer {farmer_tok}"}
+    assert client.get("/api/auth/me", headers=farmer_headers).status_code == 200
+
+    admin_tok = client.post(
+        "/api/auth/login",
+        json={"email": "admin@agrovision.ai", "password": "AdminPass123!"},
+    ).json()["access_token"]
+    admin_headers = {"Authorization": f"Bearer {admin_tok}"}
+    users = client.get("/api/admin/users", headers=admin_headers).json()
+    target_id = next(u["id"] for u in users if u["email"] == "revoke_target@example.com")
+
+    patch_resp = client.patch(
+        f"/api/admin/users/{target_id}",
+        headers=admin_headers,
+        json={"is_active": False},
+    )
+    assert patch_resp.status_code == 200
+    assert client.get("/api/auth/me", headers=farmer_headers).status_code == 401

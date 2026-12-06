@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -9,6 +10,7 @@ import cv2
 import numpy as np
 import torch
 from PIL import Image
+from torch import nn
 
 from ml.preprocessing.image_utils import get_eval_transforms
 from ml.training.models import build_model
@@ -42,8 +44,9 @@ class LeafPreFilter:
     ) -> None:
         self.threshold = threshold
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        self.model = None
+        self.model: nn.Module | None = None
         self.onnx_session = None
+        self.onnx_output_names: list[str] = []
         self.transform = get_eval_transforms(224)
         self.mode = "contour_foliage_prefilter"
 
@@ -52,9 +55,17 @@ class LeafPreFilter:
             try:
                 import onnxruntime as ort
 
+                sess_opts = ort.SessionOptions()
+                sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+                sess_opts.intra_op_num_threads = max(1, min(os.cpu_count() or 4, 4))
+                sess_opts.inter_op_num_threads = 1
+                sess_opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
                 self.onnx_session = ort.InferenceSession(
-                    str(onnx_path), providers=["CPUExecutionProvider"]
+                    str(onnx_path),
+                    sess_options=sess_opts,
+                    providers=["CPUExecutionProvider"],
                 )
+                self.onnx_output_names = [o.name for o in self.onnx_session.get_outputs()]
                 self.mode = "learned_onnx"
             except (ImportError, OSError, RuntimeError, ValueError):
                 self.onnx_session = None
@@ -62,7 +73,12 @@ class LeafPreFilter:
         if self.onnx_session is None and weights_path.exists():
             ckpt = torch.load(weights_path, map_location=self.device, weights_only=True)
             arch = ckpt.get("arch", "mobilenet_v3_small")
-            self.model = build_model(arch=arch, num_classes=2, pretrained=False).to(self.device)
+            if arch == "leaf_spatial_v1":
+                from ml.training.train_leaf_detector import LeafSpatialDetector
+
+                self.model = LeafSpatialDetector(pretrained=False).to(self.device)
+            else:
+                self.model = build_model(arch=arch, num_classes=2, pretrained=False).to(self.device)
             self.model.load_state_dict(ckpt["model_state_dict"])
             self.model.eval()
             self.mode = f"learned_{arch}"
@@ -105,18 +121,47 @@ class LeafPreFilter:
             return None, foliage_ratio
         return (x1, y1, x2, y2), foliage_ratio
 
+    @staticmethod
+    def _decode_learned_bbox(
+        pil_img: Image.Image,
+        norm_box: np.ndarray,
+    ) -> tuple[int, int, int, int] | None:
+        """Convert normalized [x1, y1, x2, y2] predictions to a validated pixel crop box."""
+        w, h = pil_img.size
+        nx1, ny1, nx2, ny2 = [float(v) for v in norm_box[:4]]
+        if nx2 <= nx1 or ny2 <= ny1:
+            return None
+        area_ratio = (nx2 - nx1) * (ny2 - ny1)
+        if area_ratio < 0.06 or area_ratio > 0.90:
+            return None
+        pad = 0.06
+        x1 = max(0, int((nx1 - pad) * w))
+        y1 = max(0, int((ny1 - pad) * h))
+        x2 = min(w, int((nx2 + pad) * w))
+        y2 = min(h, int((ny2 + pad) * h))
+        if (x2 - x1) < 64 or (y2 - y1) < 64:
+            return None
+        return (x1, y1, x2, y2)
+
     def inspect(self, pil_img: Image.Image) -> LeafDetectionResult:
-        """Verify foliage presence and crop to primary leaf region when beneficial."""
-        crop_box, foliage_ratio = self._find_primary_leaf_box(pil_img)
-        cropped = pil_img.crop(crop_box) if crop_box is not None else pil_img
+        """Verify foliage presence and crop to primary leaf region using learned bbox or fallback."""
+        hsv_box, foliage_ratio = self._find_primary_leaf_box(pil_img)
 
         if self.onnx_session is not None:
             tensor_np = self.transform(pil_img).unsqueeze(0).numpy().astype(np.float32)
-            logits = self.onnx_session.run(["logits"], {"image": tensor_np})[0][0]
+            out_names = ["logits", "bbox"] if "bbox" in self.onnx_output_names else ["logits"]
+            outputs = self.onnx_session.run(out_names, {"image": tensor_np})
+            logits = outputs[0][0]
             exp = np.exp(logits - np.max(logits))
             probs = exp / np.sum(exp)
             leaf_prob = float(probs[1])
             is_leaf = leaf_prob >= self.threshold
+            crop_box = hsv_box
+            if len(outputs) > 1 and is_leaf:
+                learned_box = self._decode_learned_bbox(pil_img, outputs[1][0])
+                if learned_box is not None:
+                    crop_box = learned_box
+            cropped = pil_img.crop(crop_box) if crop_box is not None else pil_img
             return LeafDetectionResult(
                 is_leaf=is_leaf,
                 leaf_probability=round(leaf_prob, 4),
@@ -132,10 +177,24 @@ class LeafPreFilter:
 
         if self.model is not None:
             tensor = self.transform(pil_img).unsqueeze(0).to(self.device)
+            crop_box = hsv_box
             with torch.no_grad():
-                probs_t = torch.softmax(self.model(tensor), dim=1).squeeze(0)
-                leaf_prob = float(probs_t[1].item())
+                out = self.model(tensor)
+                if isinstance(out, tuple):
+                    logits_t, bbox_t = out
+                    probs_t = torch.softmax(logits_t, dim=1).squeeze(0)
+                    leaf_prob = float(probs_t[1].item())
+                    if leaf_prob >= self.threshold:
+                        learned_box = self._decode_learned_bbox(
+                            pil_img, bbox_t.squeeze(0).cpu().numpy()
+                        )
+                        if learned_box is not None:
+                            crop_box = learned_box
+                else:
+                    probs_t = torch.softmax(out, dim=1).squeeze(0)
+                    leaf_prob = float(probs_t[1].item())
             is_leaf = leaf_prob >= self.threshold
+            cropped = pil_img.crop(crop_box) if crop_box is not None else pil_img
             return LeafDetectionResult(
                 is_leaf=is_leaf,
                 leaf_probability=round(leaf_prob, 4),
@@ -149,13 +208,14 @@ class LeafPreFilter:
                 ),
             )
 
+        cropped = pil_img.crop(hsv_box) if hsv_box is not None else pil_img
         pseudo_prob = min(1.0, foliage_ratio / 0.35)
         is_leaf = foliage_ratio >= 0.05
         return LeafDetectionResult(
             is_leaf=is_leaf,
             leaf_probability=round(pseudo_prob, 4),
             mode=self.mode,
-            crop_box=crop_box,
+            crop_box=hsv_box,
             cropped_image=cropped,
             rejection_reason=(
                 None

@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import base64
+import io
 import json
 import math
+import os
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+import cv2
 import numpy as np
 import torch
+from PIL import Image
 
 from ml.inference.leaf_detector import DEFAULT_LEAF_DETECTOR_PATH, LeafPreFilter
 from ml.inference.ood_detector import DEFAULT_OOD_STATS, FeatureOODDetector
@@ -23,6 +28,18 @@ from ml.training.models import build_model, forward_with_features
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_METADATA_PATH = ROOT_DIR / "ml" / "saved_models" / "model_metadata.json"
+
+DOCUMENTED_CONFUSION_PAIRS: frozenset[frozenset[str]] = frozenset(
+    {
+        frozenset({"Corn___Gray_Leaf_Spot", "Corn___Northern_Leaf_Blight"}),
+        frozenset({"Tomato___Late_blight", "Potato___Late_blight"}),
+        frozenset({"Potato___Early_blight", "Potato___Late_blight"}),
+        frozenset({"Tomato___Septoria_leaf_spot", "Tomato___Early_blight"}),
+        frozenset({"Rice___Bacterial_Leaf_Blight", "Rice___Leaf_Blast"}),
+        frozenset({"Tomato___Bacterial_spot", "Tomato___Septoria_leaf_spot"}),
+        frozenset({"Tomato___Septoria_leaf_spot", "Pepper_bell___Bacterial_spot"}),
+    }
+)
 
 
 @dataclass
@@ -47,6 +64,7 @@ class PredictionResult:
     top_predictions: list[dict]
     co_infections: list[dict] = field(default_factory=list)
     severity: dict | None = None
+    saliency_map_base64: str | None = None
     quality: dict = field(default_factory=dict)
     ood_diagnostics: dict | None = None
     model_version: str = ""
@@ -70,7 +88,8 @@ class DiseasePredictor:
         use_tta: bool = True,
         adaptive_tta: bool = True,
         prefer_onnx: bool = True,
-        prefer_int8: bool = False,
+        prefer_int8: bool = True,
+        include_saliency: bool = True,
     ) -> None:
         if not metadata_path.exists():
             raise FileNotFoundError(
@@ -87,6 +106,7 @@ class DiseasePredictor:
         self.model_version: str = self.metadata.get("model_version", f"{self.arch}-v1.0.0")
         self.use_tta = use_tta
         self.adaptive_tta = adaptive_tta
+        self.include_saliency = include_saliency
         self.severity_unet_path = severity_unet_path
 
         self.confidence_threshold = (
@@ -117,12 +137,20 @@ class DiseasePredictor:
             try:
                 import onnxruntime as ort
 
+                sess_opts = ort.SessionOptions()
+                sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+                sess_opts.intra_op_num_threads = max(1, min(os.cpu_count() or 4, 4))
+                sess_opts.inter_op_num_threads = 1
+                sess_opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+
                 providers = (
                     ["CUDAExecutionProvider", "CPUExecutionProvider"]
                     if torch.cuda.is_available()
                     else ["CPUExecutionProvider"]
                 )
-                sess = ort.InferenceSession(str(onnx_candidate), providers=providers)
+                sess = ort.InferenceSession(
+                    str(onnx_candidate), sess_options=sess_opts, providers=providers
+                )
                 out_names = [o.name for o in sess.get_outputs()]
                 if "logits" in out_names and "features" in out_names:
                     self.onnx_session = sess
@@ -148,9 +176,10 @@ class DiseasePredictor:
     def _run_batch(self, batch_tensor: torch.Tensor) -> tuple[np.ndarray, np.ndarray]:
         """Execute a forward pass via ONNX Runtime (preferred) or PyTorch fallback."""
         if self.onnx_session is not None:
+            arr_in = np.ascontiguousarray(batch_tensor.numpy(), dtype=np.float32)
             logits_np, feats_np = self.onnx_session.run(
                 ["logits", "features"],
-                {"image": batch_tensor.numpy().astype(np.float32)},
+                {"image": arr_in},
             )
             return logits_np, feats_np
 
@@ -167,6 +196,69 @@ class DiseasePredictor:
         return -float(np.sum(norm_dist * np.log(np.clip(norm_dist, eps, 1.0)))) / math.log(
             max(num_classes, 2)
         )
+
+    def _render_saliency_overlay(
+        self,
+        infer_img: Image.Image,
+        primary_tensor: torch.Tensor,
+        target_idx: int,
+        base_logit: float,
+    ) -> str | None:
+        """Generate a 200x200 classifier saliency overlay via PyTorch grads or batched ONNX occlusion."""
+        try:
+            heat: np.ndarray | None = None
+            if self.model is not None:
+                inp = primary_tensor.clone().detach().to(self.device).requires_grad_(True)
+                self.model.zero_grad(set_to_none=True)
+                logits_t, _ = forward_with_features(self.model, self.arch, inp)
+                logits_t[0, target_idx].backward()
+                if inp.grad is None:
+                    return None
+                grad = inp.grad.detach().abs().max(dim=1).values[0].cpu().numpy()
+                grad = cv2.GaussianBlur(grad.astype(np.float32), (17, 17), sigmaX=4.0)
+                heat = cv2.resize(grad, (200, 200), interpolation=cv2.INTER_CUBIC)
+            elif self.onnx_session is not None:
+                h_t, w_t = int(primary_tensor.shape[2]), int(primary_tensor.shape[3])
+                yy, xx = np.mgrid[0:h_t, 0:w_t].astype(np.float32)
+                centers = [
+                    (h_t * 0.30, w_t * 0.30),
+                    (h_t * 0.30, w_t * 0.70),
+                    (h_t * 0.70, w_t * 0.30),
+                    (h_t * 0.70, w_t * 0.70),
+                ]
+                sigma = max(h_t, w_t) * 0.28
+                masks = []
+                masked_tensors = []
+                base_t = primary_tensor[0]
+                for cy, cx in centers:
+                    gauss = np.exp(-(((yy - cy) ** 2 + (xx - cx) ** 2) / (2.0 * sigma * sigma)))
+                    masks.append(gauss)
+                    keep = torch.from_numpy((1.0 - 0.85 * gauss)[None, :, :]).float()
+                    masked_tensors.append(base_t * keep)
+                batch_t = torch.stack(masked_tensors, dim=0)
+                occ_logits, _ = self._run_batch(batch_t)
+                drops = np.maximum(0.0, base_logit - occ_logits[:, target_idx])
+                accum = np.zeros((h_t, w_t), dtype=np.float32)
+                for drop, m in zip(drops, masks):
+                    accum += float(drop) * m
+                heat = cv2.resize(accum, (200, 200), interpolation=cv2.INTER_CUBIC)
+
+            if heat is None:
+                return None
+            h_min, h_max = float(np.min(heat)), float(np.max(heat))
+            if (h_max - h_min) < 1e-6:
+                norm_u8 = np.zeros((200, 200), dtype=np.uint8)
+            else:
+                norm_u8 = np.clip(((heat - h_min) / (h_max - h_min)) * 255.0, 0, 255).astype(np.uint8)
+            heatmap_bgr = cv2.applyColorMap(norm_u8, cv2.COLORMAP_JET)
+            heatmap_rgb = cv2.cvtColor(heatmap_bgr, cv2.COLOR_BGR2RGB).astype(np.float32)
+            base_rgb = np.array(infer_img.resize((200, 200), Image.Resampling.BILINEAR)).astype(np.float32)
+            blended = np.clip(base_rgb * 0.58 + heatmap_rgb * 0.42, 0, 255).astype(np.uint8)
+            buf = io.BytesIO()
+            Image.fromarray(blended).save(buf, format="PNG")
+            return f"data:image/png;base64,{base64.b64encode(buf.getvalue()).decode('ascii')}"
+        except (OSError, RuntimeError, ValueError, cv2.error):
+            return None
 
     def _logits_to_probs(self, logits_np: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         scaled = logits_np / max(self.temperature, 0.25)
@@ -236,11 +328,14 @@ class DiseasePredictor:
         # Adaptive TTA: fast 1-view path when primary scan is already very confident & low-entropy
         tta_views_used = 1
         final_logits = primary_logits[0]
+        final_feats = primary_feats[0]
         if self.use_tta and (not self.adaptive_tta or max_p1 < 0.92 or entropy_1 > 0.25):
             tta_tensors = torch.stack(get_tta_views(infer_img, self.image_size)[1:], dim=0)
-            extra_logits, _ = self._run_batch(tta_tensors)
+            extra_logits, extra_feats = self._run_batch(tta_tensors)
             all_logits = np.concatenate([primary_logits, extra_logits], axis=0)
+            all_feats = np.concatenate([primary_feats, extra_feats], axis=0)
             final_logits = np.mean(all_logits, axis=0)
+            final_feats = np.mean(all_feats, axis=0)
             tta_views_used = int(all_logits.shape[0])
 
         probs, norm_dist = self._logits_to_probs(final_logits)
@@ -267,15 +362,20 @@ class DiseasePredictor:
             )
 
         co_infections = []
-        secondary_threshold = (
+        base_secondary_threshold = (
             0.35 if self.loss_mode in {"multi_label", "focal_multi_label"} else 0.22
         )
+        top_label = top_predictions[0]["label"] if top_predictions else ""
         for rank_idx, pred_item in enumerate(top_predictions):
-            if (
-                rank_idx > 0
-                and (pred_item["confidence_pct"] / 100.0) >= secondary_threshold
-                and not pred_item["is_healthy"]
-            ):
+            if rank_idx == 0 or pred_item["is_healthy"]:
+                continue
+            pair = frozenset({top_label, pred_item["label"]})
+            req_thresh = (
+                max(base_secondary_threshold, 0.55)
+                if pair in DOCUMENTED_CONFUSION_PAIRS
+                else base_secondary_threshold
+            )
+            if (pred_item["confidence_pct"] / 100.0) >= req_thresh:
                 co_infections.append(pred_item)
 
         ood_diag: dict = {
@@ -286,7 +386,9 @@ class DiseasePredictor:
             "norm_entropy": round(norm_entropy, 4),
         }
         if self.ood_detector is not None:
-            score_info = self.ood_detector.score(primary_logits, primary_feats)
+            score_info = self.ood_detector.score(
+                final_logits[None, :], final_feats[None, :]
+            )
             ood_diag.update(score_info)
         else:
             ood_diag["is_ood"] = False
@@ -334,6 +436,16 @@ class DiseasePredictor:
             if self.severity_unet_path is not None
             else estimate_leaf_severity(infer_img).to_dict()
         )
+        saliency_b64 = (
+            self._render_saliency_overlay(
+                infer_img,
+                primary_tensor,
+                max_idx,
+                float(primary_logits[0, max_idx]),
+            )
+            if self.include_saliency
+            else None
+        )
 
         return PredictionResult(
             is_supported=True,
@@ -347,6 +459,7 @@ class DiseasePredictor:
             top_predictions=top_predictions,
             co_infections=co_infections,
             severity=severity,
+            saliency_map_base64=saliency_b64,
             quality=quality_dict,
             ood_diagnostics=ood_diag,
             model_version=self.model_version,

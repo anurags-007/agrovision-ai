@@ -1,0 +1,711 @@
+{
+  "dataset_version": "3.0.0",
+  "seed": 42,
+  "max_per_class": 1200,
+  "max_hamming_dedup": 4,
+  "total_images": 32166,
+  "split_totals": {
+    "train": 22516,
+    "val": 4827,
+    "test": 4823
+  },
+  "corrupted_images_removed": 2,
+  "corrupted_details": [
+    {
+      "filepath": "/tmp/agrovision-ai/ml/dataset/raw/Potato___Late_blight/pd_train_00071.jpg",
+      "reason": "Unsupported image format: MPO"
+    },
+    {
+      "filepath": "/tmp/agrovision-ai/ml/dataset/raw/Corn___Common_rust/pd_train_00050.jpg",
+      "reason": "Unsupported image format: MPO"
+    }
+  ],
+  "duplicate_groups_with_multiple_images": 979,
+  "leakage_verified_zero_overlap": true,
+  "classes": {
+    "Tomato___Bacterial_spot": {
+      "crop": "Tomato",
+      "disease": "Bacterial Spot",
+      "is_healthy": false,
+      "total": 1200,
+      "splits": {
+        "train": 840,
+        "val": 180,
+        "test": 180
+      },
+      "sources": {
+        "plantvillage": 1092,
+        "plantdoc": 108,
+        "huggingface": 0
+      },
+      "duplicate_groups": 1166,
+      "multi_image_duplicate_groups": 29
+    },
+    "Tomato___Early_blight": {
+      "crop": "Tomato",
+      "disease": "Early Blight",
+      "is_healthy": false,
+      "total": 1086,
+      "splits": {
+        "train": 760,
+        "val": 163,
+        "test": 163
+      },
+      "sources": {
+        "plantvillage": 1000,
+        "plantdoc": 86,
+        "huggingface": 0
+      },
+      "duplicate_groups": 1083,
+      "multi_image_duplicate_groups": 3
+    },
+    "Tomato___Late_blight": {
+      "crop": "Tomato",
+      "disease": "Late Blight",
+      "is_healthy": false,
+      "total": 1200,
+      "splits": {
+        "train": 840,
+        "val": 180,
+        "test": 180
+      },
+      "sources": {
+        "plantvillage": 1092,
+        "plantdoc": 108,
+        "huggingface": 0
+      },
+      "duplicate_groups": 1189,
+      "multi_image_duplicate_groups": 11
+    },
+    "Tomato___Leaf_Mold": {
+      "crop": "Tomato",
+      "disease": "Leaf Mold",
+      "is_healthy": false,
+      "total": 1040,
+      "splits": {
+        "train": 728,
+        "val": 156,
+        "test": 156
+      },
+      "sources": {
+        "plantvillage": 952,
+        "plantdoc": 88,
+        "huggingface": 0
+      },
+      "duplicate_groups": 1031,
+      "multi_image_duplicate_groups": 9
+    },
+    "Tomato___Septoria_leaf_spot": {
+      "crop": "Tomato",
+      "disease": "Septoria Leaf Spot",
+      "is_healthy": false,
+      "total": 1200,
+      "splits": {
+        "train": 840,
+        "val": 180,
+        "test": 180
+      },
+      "sources": {
+        "plantvillage": 1056,
+        "plantdoc": 144,
+        "huggingface": 0
+      },
+      "duplicate_groups": 1195,
+      "multi_image_duplicate_groups": 5
+    },
+    "Tomato___Spider_mites": {
+      "crop": "Tomato",
+      "disease": "Two-Spotted Spider Mite",
+      "is_healthy": false,
+      "total": 1200,
+      "splits": {
+        "train": 840,
+        "val": 180,
+        "test": 180
+      },
+      "sources": {
+        "plantvillage": 1198,
+        "plantdoc": 2,
+        "huggingface": 0
+      },
+      "duplicate_groups": 1187,
+      "multi_image_duplicate_groups": 12
+    },
+    "Tomato___Yellow_Leaf_Curl_Virus": {
+      "crop": "Tomato",
+      "disease": "Yellow Leaf Curl Virus",
+      "is_healthy": false,
+      "total": 1200,
+      "splits": {
+        "train": 840,
+        "val": 180,
+        "test": 180
+      },
+      "sources": {
+        "plantvillage": 1125,
+        "plantdoc": 75,
+        "huggingface": 0
+      },
+      "duplicate_groups": 1191,
+      "multi_image_duplicate_groups": 9
+    },
+    "Tomato___healthy": {
+      "crop": "Tomato",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "total": 1200,
+      "splits": {
+        "train": 840,
+        "val": 180,
+        "test": 180
+      },
+      "sources": {
+        "plantvillage": 1142,
+        "plantdoc": 58,
+        "huggingface": 0
+      },
+      "duplicate_groups": 1188,
+      "multi_image_duplicate_groups": 12
+    },
+    "Potato___Early_blight": {
+      "crop": "Potato",
+      "disease": "Early Blight",
+      "is_healthy": false,
+      "total": 1115,
+      "splits": {
+        "train": 780,
+        "val": 167,
+        "test": 168
+      },
+      "sources": {
+        "plantvillage": 1000,
+        "plantdoc": 115,
+        "huggingface": 0
+      },
+      "duplicate_groups": 1113,
+      "multi_image_duplicate_groups": 2
+    },
+    "Potato___Late_blight": {
+      "crop": "Potato",
+      "disease": "Late Blight",
+      "is_healthy": false,
+      "total": 1103,
+      "splits": {
+        "train": 772,
+        "val": 165,
+        "test": 166
+      },
+      "sources": {
+        "plantvillage": 1000,
+        "plantdoc": 103,
+        "huggingface": 0
+      },
+      "duplicate_groups": 1102,
+      "multi_image_duplicate_groups": 1
+    },
+    "Potato___healthy": {
+      "crop": "Potato",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "total": 353,
+      "splits": {
+        "train": 247,
+        "val": 53,
+        "test": 53
+      },
+      "sources": {
+        "plantvillage": 152,
+        "plantdoc": 0,
+        "huggingface": 201
+      },
+      "duplicate_groups": 351,
+      "multi_image_duplicate_groups": 2
+    },
+    "Pepper_bell___Bacterial_spot": {
+      "crop": "Bell Pepper",
+      "disease": "Bacterial Spot",
+      "is_healthy": false,
+      "total": 1066,
+      "splits": {
+        "train": 746,
+        "val": 160,
+        "test": 160
+      },
+      "sources": {
+        "plantvillage": 997,
+        "plantdoc": 69,
+        "huggingface": 0
+      },
+      "duplicate_groups": 1063,
+      "multi_image_duplicate_groups": 3
+    },
+    "Pepper_bell___healthy": {
+      "crop": "Bell Pepper",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "total": 1200,
+      "splits": {
+        "train": 840,
+        "val": 180,
+        "test": 180
+      },
+      "sources": {
+        "plantvillage": 1141,
+        "plantdoc": 59,
+        "huggingface": 0
+      },
+      "duplicate_groups": 1188,
+      "multi_image_duplicate_groups": 12
+    },
+    "Corn___Common_rust": {
+      "crop": "Maize (Corn)",
+      "disease": "Common Rust",
+      "is_healthy": false,
+      "total": 1200,
+      "splits": {
+        "train": 840,
+        "val": 180,
+        "test": 180
+      },
+      "sources": {
+        "plantvillage": 1090,
+        "plantdoc": 110,
+        "huggingface": 0
+      },
+      "duplicate_groups": 1050,
+      "multi_image_duplicate_groups": 66
+    },
+    "Corn___Northern_Leaf_Blight": {
+      "crop": "Maize (Corn)",
+      "disease": "Northern Leaf Blight",
+      "is_healthy": false,
+      "total": 1172,
+      "splits": {
+        "train": 820,
+        "val": 176,
+        "test": 176
+      },
+      "sources": {
+        "plantvillage": 985,
+        "plantdoc": 187,
+        "huggingface": 0
+      },
+      "duplicate_groups": 1161,
+      "multi_image_duplicate_groups": 11
+    },
+    "Corn___Gray_Leaf_Spot": {
+      "crop": "Maize (Corn)",
+      "disease": "Gray Leaf Spot",
+      "is_healthy": false,
+      "total": 578,
+      "splits": {
+        "train": 405,
+        "val": 87,
+        "test": 86
+      },
+      "sources": {
+        "plantvillage": 513,
+        "plantdoc": 65,
+        "huggingface": 0
+      },
+      "duplicate_groups": 575,
+      "multi_image_duplicate_groups": 2
+    },
+    "Corn___healthy": {
+      "crop": "Maize (Corn)",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "total": 1200,
+      "splits": {
+        "train": 840,
+        "val": 180,
+        "test": 180
+      },
+      "sources": {
+        "plantvillage": 400,
+        "plantdoc": 0,
+        "huggingface": 800
+      },
+      "duplicate_groups": 1175,
+      "multi_image_duplicate_groups": 12
+    },
+    "Apple___Apple_scab": {
+      "crop": "Apple",
+      "disease": "Apple Scab",
+      "is_healthy": false,
+      "total": 720,
+      "splits": {
+        "train": 504,
+        "val": 108,
+        "test": 108
+      },
+      "sources": {
+        "plantvillage": 630,
+        "plantdoc": 90,
+        "huggingface": 0
+      },
+      "duplicate_groups": 717,
+      "multi_image_duplicate_groups": 3
+    },
+    "Apple___Black_rot": {
+      "crop": "Apple",
+      "disease": "Black Rot",
+      "is_healthy": false,
+      "total": 621,
+      "splits": {
+        "train": 435,
+        "val": 93,
+        "test": 93
+      },
+      "sources": {
+        "plantvillage": 621,
+        "plantdoc": 0,
+        "huggingface": 0
+      },
+      "duplicate_groups": 619,
+      "multi_image_duplicate_groups": 2
+    },
+    "Apple___Cedar_apple_rust": {
+      "crop": "Apple",
+      "disease": "Cedar Apple Rust",
+      "is_healthy": false,
+      "total": 358,
+      "splits": {
+        "train": 251,
+        "val": 54,
+        "test": 53
+      },
+      "sources": {
+        "plantvillage": 275,
+        "plantdoc": 83,
+        "huggingface": 0
+      },
+      "duplicate_groups": 356,
+      "multi_image_duplicate_groups": 2
+    },
+    "Apple___healthy": {
+      "crop": "Apple",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "total": 1200,
+      "splits": {
+        "train": 840,
+        "val": 180,
+        "test": 180
+      },
+      "sources": {
+        "plantvillage": 1115,
+        "plantdoc": 85,
+        "huggingface": 0
+      },
+      "duplicate_groups": 1189,
+      "multi_image_duplicate_groups": 11
+    },
+    "Grape___Black_rot": {
+      "crop": "Grape",
+      "disease": "Black Rot",
+      "is_healthy": false,
+      "total": 1200,
+      "splits": {
+        "train": 840,
+        "val": 180,
+        "test": 180
+      },
+      "sources": {
+        "plantvillage": 1137,
+        "plantdoc": 63,
+        "huggingface": 0
+      },
+      "duplicate_groups": 1194,
+      "multi_image_duplicate_groups": 6
+    },
+    "Grape___Esca_Black_Measles": {
+      "crop": "Grape",
+      "disease": "Esca (Black Measles)",
+      "is_healthy": false,
+      "total": 1200,
+      "splits": {
+        "train": 840,
+        "val": 181,
+        "test": 179
+      },
+      "sources": {
+        "plantvillage": 1200,
+        "plantdoc": 0,
+        "huggingface": 0
+      },
+      "duplicate_groups": 1181,
+      "multi_image_duplicate_groups": 14
+    },
+    "Grape___Leaf_blight": {
+      "crop": "Grape",
+      "disease": "Leaf Blight (Isariopsis)",
+      "is_healthy": false,
+      "total": 1076,
+      "splits": {
+        "train": 753,
+        "val": 161,
+        "test": 162
+      },
+      "sources": {
+        "plantvillage": 1076,
+        "plantdoc": 0,
+        "huggingface": 0
+      },
+      "duplicate_groups": 1070,
+      "multi_image_duplicate_groups": 4
+    },
+    "Grape___healthy": {
+      "crop": "Grape",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "total": 480,
+      "splits": {
+        "train": 336,
+        "val": 72,
+        "test": 72
+      },
+      "sources": {
+        "plantvillage": 423,
+        "plantdoc": 57,
+        "huggingface": 0
+      },
+      "duplicate_groups": 476,
+      "multi_image_duplicate_groups": 4
+    },
+    "Rice___Leaf_Blast": {
+      "crop": "Rice",
+      "disease": "Leaf Blast",
+      "is_healthy": false,
+      "total": 634,
+      "splits": {
+        "train": 444,
+        "val": 95,
+        "test": 95
+      },
+      "sources": {
+        "plantvillage": 0,
+        "plantdoc": 0,
+        "huggingface": 634
+      },
+      "duplicate_groups": 590,
+      "multi_image_duplicate_groups": 34
+    },
+    "Rice___Brown_Spot": {
+      "crop": "Rice",
+      "disease": "Brown Spot",
+      "is_healthy": false,
+      "total": 646,
+      "splits": {
+        "train": 452,
+        "val": 97,
+        "test": 97
+      },
+      "sources": {
+        "plantvillage": 0,
+        "plantdoc": 0,
+        "huggingface": 646
+      },
+      "duplicate_groups": 621,
+      "multi_image_duplicate_groups": 23
+    },
+    "Rice___Bacterial_Leaf_Blight": {
+      "crop": "Rice",
+      "disease": "Bacterial Leaf Blight",
+      "is_healthy": false,
+      "total": 636,
+      "splits": {
+        "train": 445,
+        "val": 95,
+        "test": 96
+      },
+      "sources": {
+        "plantvillage": 0,
+        "plantdoc": 0,
+        "huggingface": 636
+      },
+      "duplicate_groups": 631,
+      "multi_image_duplicate_groups": 5
+    },
+    "Rice___healthy": {
+      "crop": "Rice",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "total": 653,
+      "splits": {
+        "train": 457,
+        "val": 98,
+        "test": 98
+      },
+      "sources": {
+        "plantvillage": 0,
+        "plantdoc": 0,
+        "huggingface": 653
+      },
+      "duplicate_groups": 632,
+      "multi_image_duplicate_groups": 14
+    },
+    "Wheat___Yellow_Rust": {
+      "crop": "Wheat",
+      "disease": "Yellow (Stripe) Rust",
+      "is_healthy": false,
+      "total": 480,
+      "splits": {
+        "train": 336,
+        "val": 72,
+        "test": 72
+      },
+      "sources": {
+        "plantvillage": 0,
+        "plantdoc": 0,
+        "huggingface": 480
+      },
+      "duplicate_groups": 350,
+      "multi_image_duplicate_groups": 127
+    },
+    "Wheat___Brown_Rust": {
+      "crop": "Wheat",
+      "disease": "Brown (Leaf) Rust",
+      "is_healthy": false,
+      "total": 480,
+      "splits": {
+        "train": 336,
+        "val": 72,
+        "test": 72
+      },
+      "sources": {
+        "plantvillage": 0,
+        "plantdoc": 0,
+        "huggingface": 480
+      },
+      "duplicate_groups": 352,
+      "multi_image_duplicate_groups": 127
+    },
+    "Wheat___healthy": {
+      "crop": "Wheat",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "total": 480,
+      "splits": {
+        "train": 336,
+        "val": 73,
+        "test": 71
+      },
+      "sources": {
+        "plantvillage": 0,
+        "plantdoc": 0,
+        "huggingface": 480
+      },
+      "duplicate_groups": 359,
+      "multi_image_duplicate_groups": 121
+    },
+    "Cotton___Bacterial_Blight": {
+      "crop": "Cotton",
+      "disease": "Bacterial Blight",
+      "is_healthy": false,
+      "total": 468,
+      "splits": {
+        "train": 328,
+        "val": 70,
+        "test": 70
+      },
+      "sources": {
+        "plantvillage": 0,
+        "plantdoc": 0,
+        "huggingface": 468
+      },
+      "duplicate_groups": 430,
+      "multi_image_duplicate_groups": 34
+    },
+    "Cotton___Leaf_Curl_Virus": {
+      "crop": "Cotton",
+      "disease": "Leaf Curl Virus",
+      "is_healthy": false,
+      "total": 431,
+      "splits": {
+        "train": 302,
+        "val": 65,
+        "test": 64
+      },
+      "sources": {
+        "plantvillage": 0,
+        "plantdoc": 0,
+        "huggingface": 431
+      },
+      "duplicate_groups": 429,
+      "multi_image_duplicate_groups": 2
+    },
+    "Cotton___healthy": {
+      "crop": "Cotton",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "total": 590,
+      "splits": {
+        "train": 413,
+        "val": 89,
+        "test": 88
+      },
+      "sources": {
+        "plantvillage": 0,
+        "plantdoc": 0,
+        "huggingface": 590
+      },
+      "duplicate_groups": 410,
+      "multi_image_duplicate_groups": 144
+    },
+    "Mango___Anthracnose": {
+      "crop": "Mango",
+      "disease": "Anthracnose",
+      "is_healthy": false,
+      "total": 500,
+      "splits": {
+        "train": 350,
+        "val": 75,
+        "test": 75
+      },
+      "sources": {
+        "plantvillage": 0,
+        "plantdoc": 0,
+        "huggingface": 500
+      },
+      "duplicate_groups": 465,
+      "multi_image_duplicate_groups": 31
+    },
+    "Mango___Powdery_Mildew": {
+      "crop": "Mango",
+      "disease": "Powdery Mildew",
+      "is_healthy": false,
+      "total": 500,
+      "splits": {
+        "train": 350,
+        "val": 75,
+        "test": 75
+      },
+      "sources": {
+        "plantvillage": 0,
+        "plantdoc": 0,
+        "huggingface": 500
+      },
+      "duplicate_groups": 433,
+      "multi_image_duplicate_groups": 37
+    },
+    "Mango___healthy": {
+      "crop": "Mango",
+      "disease": "Healthy",
+      "is_healthy": true,
+      "total": 500,
+      "splits": {
+        "train": 350,
+        "val": 75,
+        "test": 75
+      },
+      "sources": {
+        "plantvillage": 0,
+        "plantdoc": 0,
+        "huggingface": 500
+      },
+      "duplicate_groups": 450,
+      "multi_image_duplicate_groups": 33
+    }
+  }
+}

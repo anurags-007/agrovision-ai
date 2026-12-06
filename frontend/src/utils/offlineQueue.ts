@@ -27,6 +27,9 @@ function openDb(): Promise<IDBDatabase> {
 }
 
 export async function enqueueOfflineScan(file: File): Promise<number> {
+  if (typeof indexedDB === "undefined") {
+    throw new Error("Offline queue storage is unavailable in this browser.");
+  }
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, "readwrite");
@@ -37,8 +40,17 @@ export async function enqueueOfflineScan(file: File): Promise<number> {
       blob: file,
       createdAt: new Date().toISOString(),
     });
+    const toFriendlyError = (err: unknown) => {
+      if (err instanceof DOMException && err.name === "QuotaExceededError") {
+        return new Error(
+          "Offline storage is full (QuotaExceededError). Sync queued scans or clear browser data to continue."
+        );
+      }
+      return err instanceof Error ? err : new Error("Failed to queue scan offline.");
+    };
     req.onsuccess = () => resolve(Number(req.result));
-    req.onerror = () => reject(req.error);
+    req.onerror = () => reject(toFriendlyError(req.error));
+    tx.onabort = () => reject(toFriendlyError(tx.error));
   });
 }
 

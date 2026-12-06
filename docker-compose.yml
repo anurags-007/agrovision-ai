@@ -97,7 +97,7 @@ services:
       MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-10}
       RATE_LIMIT_PREDICT: ${RATE_LIMIT_PREDICT:-30/minute}
       RATE_LIMIT_AUTH: ${RATE_LIMIT_AUTH:-20/minute}
-      MODEL_PATH: ml/saved_models/best_convnext_tiny.pt
+      MODEL_PATH: ml/saved_models/best_convnext_tiny.onnx
       MODEL_METADATA_PATH: ml/saved_models/model_metadata.json
       DATASET_REPORT_PATH: ml/dataset/processed/dataset_report.json
       ADMIN_BOOTSTRAP_EMAIL: ${ADMIN_BOOTSTRAP_EMAIL:-admin@agrovision.ai}

@@ -44,10 +44,10 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - name: Install backend dependencies
+      - name: Install backend & dev/train dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r backend/requirements.txt
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-train.txt
           pip install ruff mypy
       - name: Lint with ruff
         run: ruff check backend ml tests scripts
@@ -92,19 +92,27 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Install backend & Playwright dependencies
+      - name: Install backend, CI fixture, and Playwright dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r backend/requirements.txt
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-train.txt
           cd frontend && npm ci && npx playwright install --with-deps chromium
-      - name: Run Playwright E2E tests
+      - name: Prepare deterministic CI weights, fixtures, DB, and admin seed
+        env:
+          DATABASE_URL: sqlite:///./agrovision_dev.db
+          ADMIN_BOOTSTRAP_PASSWORD: ${{ secrets.ADMIN_BOOTSTRAP_PASSWORD || 'AgroAdmin123!' }}
+        run: |
+          python scripts/prepare_ci_fixtures.py
+          alembic -c backend/alembic.ini upgrade head
+          python scripts/seed_admin.py --email admin@agrovision.ai --password "$ADMIN_BOOTSTRAP_PASSWORD"
+      - name: Run Playwright E2E tests (desktop + mobile)
         env:
           JWT_SECRET_KEY: ci-ephemeral-secret-key-at-least-32-chars
         run: |
           uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 &
           cd frontend && npm run dev -- --host 127.0.0.1 --port 5173 &
           sleep 5
-          cd frontend && npx playwright test --project=chromium-desktop
+          cd frontend && npx playwright test
 
   docker-e2e-integration:
     runs-on: ubuntu-latest
@@ -114,8 +122,10 @@ jobs:
       ENVIRONMENT: production
     steps:
       - uses: actions/checkout@v4
-      - name: Validate Compose config and start full stack
+      - name: Prepare CI ONNX/PT fixtures and validate Compose config
         run: |
+          python3 -m pip install -q --extra-index-url https://download.pytorch.org/whl/cpu torch torchvision numpy pillow onnx onnxruntime onnxscript timm opencv-python-headless
+          python3 scripts/prepare_ci_fixtures.py
           docker compose config --quiet
           docker compose up --build -d
       - name: Wait for TLS Nginx & Backend health (PostgreSQL 16 + Redis + MinIO)

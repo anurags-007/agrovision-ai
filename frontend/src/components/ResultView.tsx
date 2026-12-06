@@ -18,6 +18,7 @@ interface ResultViewProps {
   filename: string;
   imageUrl?: string | null;
   overlayUrl?: string | null;
+  saliencyMapUrl?: string | null;
   isSupported: boolean;
   rejectionReason?: string | null;
   crop?: string | null;
@@ -47,6 +48,7 @@ export function ResultView({
   filename,
   imageUrl,
   overlayUrl,
+  saliencyMapUrl,
   isSupported,
   rejectionReason,
   crop,
@@ -64,12 +66,17 @@ export function ResultView({
   createdAt,
 }: ResultViewProps) {
   const { t, i18n } = useTranslation();
-  const [showOverlayOnMain, setShowOverlayOnMain] = useState(false);
+  const [visualMode, setVisualMode] = useState<"original" | "mask" | "saliency">("original");
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
 
   const effectiveOverlay = overlayUrl || severity?.overlay_mask_base64 || null;
-  const displayedMainImage = showOverlayOnMain && effectiveOverlay ? effectiveOverlay : imageUrl;
+  const displayedMainImage =
+    visualMode === "mask" && effectiveOverlay
+      ? effectiveOverlay
+      : visualMode === "saliency" && saliencyMapUrl
+        ? saliencyMapUrl
+        : imageUrl;
 
   const handleDownloadPdf = async () => {
     if (!scanId) return;
@@ -138,17 +145,41 @@ export function ResultView({
                 alt={filename}
                 className="h-60 w-full rounded-xl border border-slate-200 object-cover lg:w-64"
               />
-              <div className="mt-2 flex items-center justify-between gap-2 lg:w-64">
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 lg:w-64">
                 <p className="truncate text-xs text-slate-500">{filename}</p>
-                {effectiveOverlay && imageUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setShowOverlayOnMain((v) => !v)}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    <Layers className="h-3 w-3" />
-                    {showOverlayOnMain ? t("result.showOriginal") : t("result.showMask")}
-                  </button>
+                {(effectiveOverlay || saliencyMapUrl) && imageUrl && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    {visualMode !== "original" && (
+                      <button
+                        type="button"
+                        onClick={() => setVisualMode("original")}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        <Layers className="h-3 w-3" />
+                        {t("result.showOriginal")}
+                      </button>
+                    )}
+                    {effectiveOverlay && visualMode !== "mask" && (
+                      <button
+                        type="button"
+                        onClick={() => setVisualMode("mask")}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        <Layers className="h-3 w-3" />
+                        {t("result.showMask")}
+                      </button>
+                    )}
+                    {saliencyMapUrl && visualMode !== "saliency" && (
+                      <button
+                        type="button"
+                        onClick={() => setVisualMode("saliency")}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                      >
+                        <Layers className="h-3 w-3" />
+                        {t("result.showSaliency")}
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             </div>

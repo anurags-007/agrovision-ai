@@ -12,7 +12,7 @@
     {"label": "Tomato___Late_blight", "crop": "Tomato", "disease": "Late Blight", "is_healthy": false, "plantvillage_dir": "Tomato___Late_blight", "plantdoc_dirs": ["Tomato leaf late blight"]},
     {"label": "Tomato___Leaf_Mold", "crop": "Tomato", "disease": "Leaf Mold", "is_healthy": false, "plantvillage_dir": "Tomato___Leaf_Mold", "plantdoc_dirs": ["Tomato mold leaf"]},
     {"label": "Tomato___Septoria_leaf_spot", "crop": "Tomato", "disease": "Septoria Leaf Spot", "is_healthy": false, "plantvillage_dir": "Tomato___Septoria_leaf_spot", "plantdoc_dirs": ["Tomato Septoria leaf spot"]},
-    {"label": "Tomato___Spider_mites", "crop": "Tomato", "disease": "Two-Spotted Spider Mite", "is_healthy": false, "plantvillage_dir": "Tomato___Spider_mites Two-spotted_spider_mite", "plantdoc_dirs": ["Tomato two spotted spider mites leaf"]},
+    {"label": "Tomato___Spider_mites", "crop": "Tomato", "disease": "Two-Spotted Spider Mite", "is_healthy": false, "plantvillage_dir": "Tomato___Spider_mites Two-spotted_spider_mite", "plantdoc_dirs": ["Tomato two spotted spider mites leaf"], "hf_dataset": "Project-AgML/Plant_leaf_diseases_dataset_classification", "hf_label_match": ["spider_mites"]},
     {"label": "Tomato___Yellow_Leaf_Curl_Virus", "crop": "Tomato", "disease": "Yellow Leaf Curl Virus", "is_healthy": false, "plantvillage_dir": "Tomato___Tomato_Yellow_Leaf_Curl_Virus", "plantdoc_dirs": ["Tomato leaf yellow virus"]},
     {"label": "Tomato___healthy", "crop": "Tomato", "disease": "Healthy", "is_healthy": true, "plantvillage_dir": "Tomato___healthy", "plantdoc_dirs": ["Tomato leaf"]},
 
@@ -29,13 +29,13 @@
     {"label": "Corn___healthy", "crop": "Maize (Corn)", "disease": "Healthy", "is_healthy": true, "plantvillage_dir": "Corn_(maize)___healthy", "plantdoc_dirs": [], "hf_dataset": "Project-AgML/maize_disease_classification", "hf_label_match": ["healthy"]},
 
     {"label": "Apple___Apple_scab", "crop": "Apple", "disease": "Apple Scab", "is_healthy": false, "plantvillage_dir": "Apple___Apple_scab", "plantdoc_dirs": ["Apple Scab Leaf"]},
-    {"label": "Apple___Black_rot", "crop": "Apple", "disease": "Black Rot", "is_healthy": false, "plantvillage_dir": "Apple___Black_rot", "plantdoc_dirs": []},
+    {"label": "Apple___Black_rot", "crop": "Apple", "disease": "Black Rot", "is_healthy": false, "plantvillage_dir": "Apple___Black_rot", "plantdoc_dirs": [], "hf_dataset": "Project-AgML/Plant_leaf_diseases_dataset_classification", "hf_label_match": ["apple___black_rot"]},
     {"label": "Apple___Cedar_apple_rust", "crop": "Apple", "disease": "Cedar Apple Rust", "is_healthy": false, "plantvillage_dir": "Apple___Cedar_apple_rust", "plantdoc_dirs": ["Apple rust leaf"]},
     {"label": "Apple___healthy", "crop": "Apple", "disease": "Healthy", "is_healthy": true, "plantvillage_dir": "Apple___healthy", "plantdoc_dirs": ["Apple leaf"]},
 
     {"label": "Grape___Black_rot", "crop": "Grape", "disease": "Black Rot", "is_healthy": false, "plantvillage_dir": "Grape___Black_rot", "plantdoc_dirs": ["grape leaf black rot"]},
-    {"label": "Grape___Esca_Black_Measles", "crop": "Grape", "disease": "Esca (Black Measles)", "is_healthy": false, "plantvillage_dir": "Grape___Esca_(Black_Measles)", "plantdoc_dirs": []},
-    {"label": "Grape___Leaf_blight", "crop": "Grape", "disease": "Leaf Blight (Isariopsis)", "is_healthy": false, "plantvillage_dir": "Grape___Leaf_blight_(Isariopsis_Leaf_Spot)", "plantdoc_dirs": []},
+    {"label": "Grape___Esca_Black_Measles", "crop": "Grape", "disease": "Esca (Black Measles)", "is_healthy": false, "plantvillage_dir": "Grape___Esca_(Black_Measles)", "plantdoc_dirs": [], "hf_dataset": "Project-AgML/Plant_leaf_diseases_dataset_classification", "hf_label_match": ["esca"]},
+    {"label": "Grape___Leaf_blight", "crop": "Grape", "disease": "Leaf Blight (Isariopsis)", "is_healthy": false, "plantvillage_dir": "Grape___Leaf_blight_(Isariopsis_Leaf_Spot)", "plantdoc_dirs": [], "hf_dataset": "Project-AgML/Plant_leaf_diseases_dataset_classification", "hf_label_match": ["isariopsis", "leaf_blight"]},
     {"label": "Grape___healthy", "crop": "Grape", "disease": "Healthy", "is_healthy": true, "plantvillage_dir": "Grape___healthy", "plantdoc_dirs": ["grape leaf"]},
 
     {"label": "Rice___Leaf_Blast", "crop": "Rice", "disease": "Leaf Blast", "is_healthy": false, "plantvillage_dir": null, "plantdoc_dirs": [], "hf_dataset": "Project-AgML/rice_leaf_disease_classification", "hf_label_match": ["leaf_blast", "leaf blast"]},

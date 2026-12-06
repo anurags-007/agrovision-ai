@@ -73,6 +73,12 @@ test.describe("AgroVision AI End-to-End Verification", () => {
     await expect(page.getByText(/Tomato — Early Blight/i)).toBeVisible();
     await expect(page.getByAltText(/Lesion segmentation overlay mask/i)).toBeVisible();
     if (isDesktop) {
+      const saliencyBtn = page.getByRole("button", { name: /Show Saliency/i });
+      if ((await saliencyBtn.count()) > 0) {
+        await saliencyBtn.click();
+        await expect(page.getByRole("button", { name: /Show Original/i })).toBeVisible();
+        await page.getByRole("button", { name: /Show Original/i }).click();
+      }
       const [pdfDownload] = await Promise.all([
         page.waitForEvent("download"),
         page.getByRole("button", { name: /PDF Report/i }).click(),

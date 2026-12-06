@@ -10,6 +10,7 @@ import {
   listOfflineScans,
   removeOfflineScan,
 } from "../utils/offlineQueue";
+import { compressLeafImage } from "../utils/imageCompress";
 
 export function DetectPage() {
   const { t, i18n } = useTranslation();
@@ -158,7 +159,7 @@ export function DetectPage() {
         }
       },
       "image/jpeg",
-      0.92
+      0.85
     );
   };
 
@@ -167,16 +168,26 @@ export function DetectPage() {
     setError(null);
     setNotice(null);
 
+    const uploadFile = await compressLeafImage(selectedFile, 1024, 0.85);
+
     if (!navigator.onLine) {
-      await enqueueOfflineScan(selectedFile);
-      await refreshQueueCount();
-      setNotice(t("detect.offlineQueued"));
+      try {
+        await enqueueOfflineScan(uploadFile);
+        await refreshQueueCount();
+        setNotice(t("detect.offlineQueued"));
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Offline storage quota exceeded. Please sync or free space."
+        );
+      }
       return;
     }
 
     setAnalyzing(true);
     try {
-      const prediction = await api.predict(selectedFile);
+      const prediction = await api.predict(uploadFile);
       setResult(prediction);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to analyze leaf image.");
@@ -359,6 +370,7 @@ export function DetectPage() {
             topPredictions={result.top_predictions}
             coInfections={result.co_infections || []}
             severity={result.severity}
+            saliencyMapUrl={result.saliency_map_base64}
             recommendations={result.recommendations}
             modelVersion={result.model_version}
             createdAt={result.created_at}

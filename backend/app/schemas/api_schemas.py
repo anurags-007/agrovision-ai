@@ -128,6 +128,7 @@ class PredictionResponse(BaseModel):
     top_predictions: list[TopPredictionSchema]
     co_infections: list[TopPredictionSchema] = []
     severity: SeveritySchema | None = None
+    saliency_map_base64: str | None = None
     quality: QualitySchema
     ood_diagnostics: dict | None = None
     recommendations: RecommendationSchema | None = None

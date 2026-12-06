@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import io
+import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -99,8 +100,13 @@ def _get_unet_onnx(unet_path: Path):
         try:
             import onnxruntime as ort
 
+            sess_opts = ort.SessionOptions()
+            sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+            sess_opts.intra_op_num_threads = max(1, min(os.cpu_count() or 4, 4))
+            sess_opts.inter_op_num_threads = 1
+            sess_opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
             _unet_onnx_cache[key] = ort.InferenceSession(
-                key, providers=["CPUExecutionProvider"]
+                key, sess_options=sess_opts, providers=["CPUExecutionProvider"]
             )
         except (ImportError, OSError, RuntimeError, ValueError):
             return None

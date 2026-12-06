@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 from PIL import Image
 from torch import nn
 from torch.utils.data import DataLoader, Dataset
@@ -51,6 +52,29 @@ class LeafMaskDataset(Dataset):
         return x, y
 
 
+class FocalDiceSegmentationLoss(nn.Module):
+    """Combined multiclass Focal + Soft Dice loss for crisp lesion boundaries under pixel imbalance."""
+
+    def __init__(self, num_classes: int = 3, gamma: float = 2.0, smooth: float = 1e-5) -> None:
+        super().__init__()
+        self.num_classes = num_classes
+        self.gamma = gamma
+        self.smooth = smooth
+
+    def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+        ce = F.cross_entropy(logits, targets, reduction="none")
+        pt = torch.exp(-ce)
+        focal_loss = (((1.0 - pt) ** self.gamma) * ce).mean()
+
+        probs = torch.softmax(logits, dim=1)
+        targets_oh = F.one_hot(targets, num_classes=self.num_classes).permute(0, 3, 1, 2).float()
+        intersection = (probs * targets_oh).sum(dim=(0, 2, 3))
+        union = (probs + targets_oh).sum(dim=(0, 2, 3))
+        dice = (2.0 * intersection + self.smooth) / (union + self.smooth)
+        dice_loss = 1.0 - dice.mean()
+        return 0.5 * focal_loss + 0.5 * dice_loss
+
+
 def train_severity_unet(
     image_dir: Path,
     mask_dir: Path,
@@ -82,7 +106,7 @@ def train_severity_unet(
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = LeafLesionUNet(num_classes=3, pretrained_encoder=pretrained_encoder).to(device)
-    criterion = nn.CrossEntropyLoss()
+    criterion = FocalDiceSegmentationLoss(num_classes=3, gamma=2.0)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
 
     best_val_loss = float("inf")

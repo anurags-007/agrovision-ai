@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import io
 import json
+import zipfile
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Response, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import case, desc, func, select
 
 from backend.app.config import settings
-from backend.app.models.entities import PredictionRecord, User
+from backend.app.models.entities import PredictionRecord, RefreshToken, User
 from backend.app.schemas.api_schemas import AdminUserUpdate, UserResponse
 from backend.app.services.security import AdminUser, DbSession
+from backend.app.services.storage import storage_service
 
 router = APIRouter(prefix="/admin", tags=["Administration"])
 
@@ -54,10 +58,22 @@ def update_user(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Administrators cannot deactivate their own active session.",
         )
-    if payload.role is not None:
+    if payload.role is not None and payload.role != user.role:
         user.role = payload.role
+        user.token_version = int(getattr(user, "token_version", 1)) + 1
     if payload.is_active is not None:
+        was_active = user.is_active
         user.is_active = payload.is_active
+        if was_active and not payload.is_active:
+            user.token_version = int(getattr(user, "token_version", 1)) + 1
+            active_tokens = db.scalars(
+                select(RefreshToken).where(
+                    RefreshToken.user_id == user.id,
+                    RefreshToken.revoked.is_(False),
+                )
+            ).all()
+            for rt in active_tokens:
+                rt.revoked = True
     db.commit()
     db.refresh(user)
     return UserResponse.model_validate(user)
@@ -136,6 +152,36 @@ def admin_overview(
     total_scans = int(pred_row.total_scans or 0)
     supported_scans = int(pred_row.supported_scans or 0)
 
+    review_row = db.execute(
+        select(
+            func.coalesce(
+                func.sum(case((PredictionRecord.review_status == "verified", 1), else_=0)), 0
+            ).label("verified_count"),
+            func.coalesce(
+                func.sum(case((PredictionRecord.review_status == "overridden", 1), else_=0)), 0
+            ).label("overridden_count"),
+            func.coalesce(
+                func.sum(case((PredictionRecord.review_status == "pending_review", 1), else_=0)), 0
+            ).label("pending_count"),
+        )
+    ).one()
+    verified_cnt = int(review_row.verified_count or 0)
+    overridden_cnt = int(review_row.overridden_count or 0)
+    reviewed_total = verified_cnt + overridden_cnt
+    override_rate_pct = round((overridden_cnt / reviewed_total) * 100.0, 2) if reviewed_total else 0.0
+
+    overridden_pairs = db.execute(
+        select(
+            PredictionRecord.label,
+            PredictionRecord.agronomist_diagnosis,
+            func.count(PredictionRecord.id).label("cnt"),
+        )
+        .where(PredictionRecord.review_status == "overridden")
+        .group_by(PredictionRecord.label, PredictionRecord.agronomist_diagnosis)
+        .order_by(desc("cnt"))
+        .limit(5)
+    ).all()
+
     return {
         "user_stats": {
             "total_users": int(user_row.total_users or 0),
@@ -148,6 +194,21 @@ def admin_overview(
             "rejected_scans": total_scans - supported_scans,
             "healthy_scans": int(pred_row.healthy_scans or 0),
             "diseased_scans": int(pred_row.diseased_scans or 0),
+        },
+        "review_telemetry": {
+            "total_reviewed": reviewed_total,
+            "verified_count": verified_cnt,
+            "overridden_count": overridden_cnt,
+            "pending_review_count": int(review_row.pending_count or 0),
+            "override_rate_pct": override_rate_pct,
+            "top_overridden_classes": [
+                {
+                    "predicted_label": row.label,
+                    "corrected_label": row.agronomist_diagnosis,
+                    "count": int(row.cnt),
+                }
+                for row in overridden_pairs
+            ],
         },
         "model_info": {
             "model_version": model_meta.get("model_version") if model_meta else None,
@@ -173,3 +234,61 @@ def admin_overview(
             ),
         },
     }
+
+
+@router.get("/active-learning/export")
+def export_active_learning_bundle(
+    _: AdminUser,
+    db: DbSession,
+) -> StreamingResponse:
+    """Export agronomist-verified/overridden field scans as a retraining ZIP (manifest.jsonl + images)."""
+    stmt = (
+        select(PredictionRecord)
+        .where(PredictionRecord.review_status.in_(("verified", "overridden")))
+        .order_by(desc(PredictionRecord.reviewed_at), desc(PredictionRecord.id))
+    )
+    records = db.scalars(stmt.limit(1000)).all()
+
+    zip_buf = io.BytesIO()
+    manifest_lines: list[str] = []
+    with zipfile.ZipFile(zip_buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for rec in records:
+            true_label = (
+                rec.agronomist_diagnosis
+                if rec.review_status == "overridden" and rec.agronomist_diagnosis
+                else rec.label
+            )
+            ext = Path(rec.image_object_key or rec.filename or "scan.jpg").suffix.lower() or ".jpg"
+            rel_img_path = f"images/scan_{rec.id}{ext}"
+            img_saved = False
+            if rec.image_object_key:
+                raw_img = storage_service.load_bytes(rec.image_object_key)
+                if raw_img:
+                    zf.writestr(rel_img_path, raw_img)
+                    img_saved = True
+
+            manifest_lines.append(
+                json.dumps(
+                    {
+                        "scan_id": rec.id,
+                        "image_path": rel_img_path if img_saved else None,
+                        "true_label": true_label,
+                        "model_label": rec.label,
+                        "review_status": rec.review_status,
+                        "confidence_pct": round(rec.confidence_pct, 2),
+                        "agronomist_notes": rec.agronomist_notes,
+                        "model_version": rec.model_version,
+                        "created_at": rec.created_at.isoformat(),
+                    }
+                )
+            )
+        zf.writestr("manifest.jsonl", "\n".join(manifest_lines) + ("\n" if manifest_lines else ""))
+
+    zip_buf.seek(0)
+    return StreamingResponse(
+        zip_buf,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": 'attachment; filename="agrovision_active_learning_bundle.zip"'
+        },
+    )

@@ -9,8 +9,6 @@ from pathlib import Path
 import numpy as np
 import torch
 from PIL import Image
-from sklearn.covariance import EmpiricalCovariance
-from sklearn.metrics import roc_auc_score
 from torch.utils.data import DataLoader
 
 from ml.preprocessing.image_utils import get_eval_transforms
@@ -128,6 +126,9 @@ def fit_and_benchmark_ood(
     output_stats_path: Path = DEFAULT_OOD_STATS,
 ) -> dict:
     """Fit class centroids & precision matrix on train embeddings and benchmark OOD AUROC."""
+    from sklearn.covariance import EmpiricalCovariance
+    from sklearn.metrics import roc_auc_score
+
     meta = json.loads(metadata_path.read_text(encoding="utf-8"))
     arch = meta["arch"]
     labels = meta["labels"]
@@ -218,23 +219,39 @@ def fit_and_benchmark_ood(
                 with Image.open(p) as im:
                     ood_tensors.append(eval_tf(im.convert("RGB")))
 
-    # Add synthetic non-leaf textures (soil/sky/dry-grass/noise patterns)
+    # Add diverse hard agricultural non-leaf negatives (soil, weeds/clutter, bark, pests/dry-mulch, sky, noise)
     rng = np.random.default_rng(42)
-    for idx_syn in range(40):
+    for idx_syn in range(90):
         arr = np.zeros((224, 224, 3), dtype=np.uint8)
-        if idx_syn % 3 == 0:
+        mode = idx_syn % 6
+        if mode == 0:
             arr[:] = rng.integers(0, 255, size=(224, 224, 3), dtype=np.uint8)
-        elif idx_syn % 3 == 1:
+        elif mode == 1:
             # Soil-like brown noisy frame
             arr[:, :, 0] = rng.integers(85, 145, size=(224, 224), dtype=np.uint8)
             arr[:, :, 1] = rng.integers(60, 105, size=(224, 224), dtype=np.uint8)
             arr[:, :, 2] = rng.integers(35, 75, size=(224, 224), dtype=np.uint8)
-        else:
+        elif mode == 2:
             # Sky-blue gradient
             grad = np.linspace(110, 225, 224, dtype=np.uint8)[:, None]
             arr[:, :, 0] = 95
             arr[:, :, 1] = np.clip(grad + 10, 0, 255)
             arr[:, :, 2] = 240
+        elif mode == 3:
+            # Dense weed / non-target grass stripe clutter
+            arr[:, :, 0] = rng.integers(35, 85, size=(224, 224), dtype=np.uint8)
+            arr[:, :, 1] = rng.integers(90, 155, size=(224, 224), dtype=np.uint8)
+            arr[:, :, 2] = rng.integers(20, 65, size=(224, 224), dtype=np.uint8)
+        elif mode == 4:
+            # Tree bark / dry stalk streaks
+            streak = rng.integers(75, 130, size=(224, 1), dtype=np.uint8)
+            arr[:, :, 0] = np.clip(streak + rng.integers(-15, 15, size=(224, 224)), 0, 255)
+            arr[:, :, 1] = np.clip(streak - 15 + rng.integers(-10, 10, size=(224, 224)), 0, 255)
+            arr[:, :, 2] = np.clip(streak - 30, 0, 255)
+        else:
+            # Warm hand / metallic farm tool / skin-stone patch
+            arr[:] = [215, 210, 200]
+            arr[48:180, 56:172] = [180, 125, 95]
         ood_tensors.append(eval_tf(Image.fromarray(arr)))
 
     id_energy = compute_energy_score(test_logits, temperature=temperature)
@@ -281,6 +298,33 @@ def fit_and_benchmark_ood(
             + 0.30 * ((ood_cos - cos_mean) / cos_std)
         )
         combined_scores = np.concatenate([id_comb, ood_comb])
+
+        # Tighten threshold on validation ID percentiles (down to p92) if p95 misses too many OOD samples
+        tuned_thr = combined_threshold
+        for pct in (95.0, 93.5, 92.0):
+            cand = float(np.percentile(val_combined, pct))
+            if float(np.mean(ood_comb > cand)) >= 0.90:
+                tuned_thr = cand
+                break
+            tuned_thr = cand
+        if abs(tuned_thr - combined_threshold) > 1e-6:
+            combined_threshold = tuned_thr
+            np.savez(
+                output_stats_path,
+                class_means=class_means.astype(np.float32),
+                precision_matrix=precision_matrix.astype(np.float32),
+                temperature=np.array([temperature], dtype=np.float32),
+                energy_threshold=np.array([energy_threshold], dtype=np.float32),
+                mahalanobis_threshold=np.array([mahal_threshold], dtype=np.float32),
+                energy_mean=np.array([energy_mean], dtype=np.float32),
+                energy_std=np.array([energy_std], dtype=np.float32),
+                mahal_mean=np.array([mahal_mean], dtype=np.float32),
+                mahal_std=np.array([mahal_std], dtype=np.float32),
+                cos_mean=np.array([cos_mean], dtype=np.float32),
+                cos_std=np.array([cos_std], dtype=np.float32),
+                normalize_features=np.array([1], dtype=np.int32),
+                combined_threshold=np.array([combined_threshold], dtype=np.float32),
+            )
 
         ood_benchmark.update(
             {

@@ -25,6 +25,13 @@ class ObjectStorageService:
                 from minio.error import MinioException
                 from urllib3.exceptions import HTTPError
 
+                self._minio_errors: tuple[type[BaseException], ...] = (
+                    MinioException,
+                    HTTPError,
+                    OSError,
+                    RuntimeError,
+                    ValueError,
+                )
                 try:
                     self._minio_client = Minio(
                         settings.minio_endpoint,
@@ -34,14 +41,17 @@ class ObjectStorageService:
                     )
                     if not self._minio_client.bucket_exists(settings.minio_bucket):
                         self._minio_client.make_bucket(settings.minio_bucket)
-                except (MinioException, HTTPError, OSError, RuntimeError, ValueError) as exc:
+                except self._minio_errors as exc:
                     logger.warning("MinIO unavailable (%s); falling back to local storage.", exc)
                     self._minio_client = None
                     self.backend = "local"
             except ImportError as exc:
                 logger.warning("MinIO client unavailable (%s); falling back to local storage.", exc)
+                self._minio_errors = (OSError, RuntimeError, ValueError)
                 self._minio_client = None
                 self.backend = "local"
+        else:
+            self._minio_errors = (OSError, RuntimeError, ValueError)
 
         if self.backend != "minio":
             self.local_root.mkdir(parents=True, exist_ok=True)
@@ -55,14 +65,18 @@ class ObjectStorageService:
 
     def save_bytes(self, key: str, data: bytes, content_type: str = "application/octet-stream") -> str:
         if self._minio_client is not None:
-            self._minio_client.put_object(
-                settings.minio_bucket,
-                key,
-                io.BytesIO(data),
-                length=len(data),
-                content_type=content_type,
-            )
-            return key
+            try:
+                self._minio_client.put_object(
+                    settings.minio_bucket,
+                    key,
+                    io.BytesIO(data),
+                    length=len(data),
+                    content_type=content_type,
+                )
+                return key
+            except self._minio_errors as exc:
+                logger.exception("Failed to write object %s to MinIO.", key)
+                raise OSError(f"Object storage write failed for {key}: {exc}") from exc
 
         path = self._safe_local_path(key)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -80,7 +94,7 @@ class ObjectStorageService:
                 finally:
                     resp.close()
                     resp.release_conn()
-            except (OSError, RuntimeError, ValueError) as exc:
+            except self._minio_errors as exc:
                 logger.warning("Failed to read object %s from MinIO (%s).", key, exc)
                 return None
 
@@ -95,7 +109,7 @@ class ObjectStorageService:
         if self._minio_client is not None:
             try:
                 self._minio_client.remove_object(settings.minio_bucket, key)
-            except (OSError, RuntimeError, ValueError) as exc:
+            except self._minio_errors as exc:
                 logger.warning("Failed to delete object %s from MinIO (%s).", key, exc)
             return
 

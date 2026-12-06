@@ -165,6 +165,16 @@ def _safe_pdf_text(text: str, unicode_ready: bool) -> str:
     return text.encode("latin-1", errors="replace").decode("latin-1")
 
 
+def _sanitize_csv_cell(value: object) -> str | int | float:
+    """Neutralize spreadsheet formula injection payloads (=, +, -, @, tab, CR)."""
+    if isinstance(value, (int, float)):
+        return value
+    s = "" if value is None else str(value)
+    if s and s[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{s}"
+    return s
+
+
 @router.get("/history", response_model=HistoryListResponse)
 def list_history(
     current_user: CurrentUser,
@@ -227,50 +237,58 @@ def export_history_csv(
     current_user: CurrentUser,
     db: DbSession,
 ):
-    """Export the authenticated user's scan history as a downloadable CSV."""
+    """Stream the authenticated user's scan history as a formula-safe downloadable CSV."""
     stmt = select(PredictionRecord)
     if current_user.role != "admin":
         stmt = stmt.where(PredictionRecord.user_id == current_user.id)
-    records = db.scalars(stmt.order_by(desc(PredictionRecord.created_at))).all()
+    ordered_stmt = stmt.order_by(desc(PredictionRecord.created_at))
 
-    buf = io.StringIO()
-    writer = csv.writer(buf)
-    writer.writerow(
-        [
-            "Scan ID",
-            "Date (UTC)",
-            "Filename",
-            "Status",
-            "Crop",
-            "Disease",
-            "Healthy",
-            "Confidence (%)",
-            "Severity Category",
-            "Visible Damage (%)",
-            "Segmentation Method",
-            "Model Version",
-        ]
-    )
-    for r in records:
+    def _row_generator():
+        line_buf = io.StringIO()
+        writer = csv.writer(line_buf)
         writer.writerow(
             [
-                r.id,
-                r.created_at.isoformat(),
-                r.filename,
-                r.status,
-                r.crop or "",
-                r.disease or "",
-                r.is_healthy if r.is_healthy is not None else "",
-                round(r.confidence_pct, 2),
-                r.severity_category or "",
-                r.visible_damage_pct if r.visible_damage_pct is not None else "",
-                getattr(r, "segmentation_method", None) or "",
-                r.model_version,
+                "Scan ID",
+                "Date (UTC)",
+                "Filename",
+                "Status",
+                "Crop",
+                "Disease",
+                "Healthy",
+                "Confidence (%)",
+                "Severity Category",
+                "Visible Damage (%)",
+                "Segmentation Method",
+                "Model Version",
             ]
         )
+        yield line_buf.getvalue()
+        line_buf.seek(0)
+        line_buf.truncate(0)
+
+        for r in db.scalars(ordered_stmt.execution_options(yield_per=200)):
+            writer.writerow(
+                [
+                    r.id,
+                    _sanitize_csv_cell(r.created_at.isoformat()),
+                    _sanitize_csv_cell(r.filename),
+                    _sanitize_csv_cell(r.status),
+                    _sanitize_csv_cell(r.crop or ""),
+                    _sanitize_csv_cell(r.disease or ""),
+                    r.is_healthy if r.is_healthy is not None else "",
+                    round(r.confidence_pct, 2),
+                    _sanitize_csv_cell(r.severity_category or ""),
+                    r.visible_damage_pct if r.visible_damage_pct is not None else "",
+                    _sanitize_csv_cell(getattr(r, "segmentation_method", None) or ""),
+                    _sanitize_csv_cell(r.model_version),
+                ]
+            )
+            yield line_buf.getvalue()
+            line_buf.seek(0)
+            line_buf.truncate(0)
 
     return StreamingResponse(
-        iter([buf.getvalue()]),
+        _row_generator(),
         media_type="text/csv",
         headers={"Content-Disposition": 'attachment; filename="agrovision_scan_history.csv"'},
     )
@@ -361,7 +379,7 @@ def export_scan_pdf(
     lang: str | None = Query(default=None, pattern="^(en|hi|mr)$"),
 ) -> Response:
     """Generate a branded Unicode PDF diagnostic report for a scan."""
-    record = _get_owned_record(scan_id, current_user, db)
+    record = _get_owned_record(scan_id, current_user, db, allow_reviewer=True)
     resolved_lang = normalize_lang(lang or request.headers.get("Accept-Language"))
     rec = get_recommendation(record.label, lang=resolved_lang) if record.label else None
 

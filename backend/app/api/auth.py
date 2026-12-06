@@ -28,11 +28,13 @@ from backend.app.services.security import (
     hash_opaque_token,
     hash_password,
     limiter,
+    verify_csrf_and_origin,
     verify_password,
 )
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 REFRESH_COOKIE_NAME = "agrovision_refresh"
+CSRF_COOKIE_NAME = "agrovision_csrf"
 
 
 def _utcnow() -> datetime:
@@ -46,8 +48,14 @@ def _as_utc(dt: datetime | None) -> datetime | None:
 
 
 def _issue_session(response: Response, user: User, db: DbSession) -> TokenResponse:
-    access = create_access_token(user_id=user.id, email=user.email, role=user.role)
+    access = create_access_token(
+        user_id=user.id,
+        email=user.email,
+        role=user.role,
+        token_version=getattr(user, "token_version", 1),
+    )
     raw_refresh = generate_opaque_token(32)
+    csrf_token = generate_opaque_token(24)
     refresh_row = RefreshToken(
         user_id=user.id,
         token_hash=hash_opaque_token(raw_refresh),
@@ -57,14 +65,25 @@ def _issue_session(response: Response, user: User, db: DbSession) -> TokenRespon
     db.add(refresh_row)
     db.commit()
 
+    is_prod = settings.environment.lower() == "production"
+    max_age = settings.refresh_token_expire_days * 86400
     response.set_cookie(
         key=REFRESH_COOKIE_NAME,
         value=raw_refresh,
         httponly=True,
         samesite="lax",
-        secure=(settings.environment.lower() == "production"),
-        max_age=settings.refresh_token_expire_days * 86400,
+        secure=is_prod,
+        max_age=max_age,
         path="/api/auth",
+    )
+    response.set_cookie(
+        key=CSRF_COOKIE_NAME,
+        value=csrf_token,
+        httponly=False,
+        samesite="lax",
+        secure=is_prod,
+        max_age=max_age,
+        path="/",
     )
     return TokenResponse(access_token=access, user=UserResponse.model_validate(user))
 
@@ -141,13 +160,15 @@ def refresh_session(
     response: Response,
     db: DbSession,
     refresh_cookie: str | None = Cookie(default=None, alias=REFRESH_COOKIE_NAME),
+    csrf_cookie: str | None = Cookie(default=None, alias=CSRF_COOKIE_NAME),
 ) -> TokenResponse:
-    """Rotate HTTP-only refresh token and issue a fresh access JWT."""
+    """Rotate HTTP-only refresh token after Origin + double-submit CSRF validation."""
     if not refresh_cookie:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Refresh token missing.",
         )
+    verify_csrf_and_origin(request, csrf_cookie, require_double_submit=True)
 
     token_hash = hash_opaque_token(refresh_cookie)
     row = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == token_hash))
@@ -171,12 +192,20 @@ def refresh_session(
 
 
 @router.post("/logout", response_model=MessageResponse)
+@limiter.limit(settings.rate_limit_auth)
 def logout(
+    request: Request,
     response: Response,
     db: DbSession,
     refresh_cookie: str | None = Cookie(default=None, alias=REFRESH_COOKIE_NAME),
+    csrf_cookie: str | None = Cookie(default=None, alias=CSRF_COOKIE_NAME),
 ) -> MessageResponse:
-    """Revoke current refresh token and clear session cookie."""
+    """Revoke current refresh token and clear session + CSRF cookies."""
+    verify_csrf_and_origin(
+        request,
+        csrf_cookie,
+        require_double_submit=bool(refresh_cookie or csrf_cookie),
+    )
     if refresh_cookie:
         row = db.scalar(
             select(RefreshToken).where(
@@ -187,6 +216,7 @@ def logout(
             row.revoked = True
             db.commit()
     response.delete_cookie(key=REFRESH_COOKIE_NAME, path="/api/auth")
+    response.delete_cookie(key=CSRF_COOKIE_NAME, path="/")
     return MessageResponse(message="Logged out successfully.")
 
 
@@ -292,6 +322,7 @@ def reset_password(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
 
     user.hashed_password = hash_password(payload.new_password)
+    user.token_version = int(getattr(user, "token_version", 1)) + 1
     reset_row.used = True
     # Revoke existing refresh sessions on password change
     active_tokens = db.scalars(

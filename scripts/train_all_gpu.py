@@ -317,6 +317,10 @@ def main() -> None:
         max_per_class=1200,
         max_hamming=4,
     )
+    report_src = processed_dir / "dataset_report.json"
+    if report_src.exists():
+        save_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(report_src, save_dir / "dataset_report.json")
 
     print("=== [3/6] Training & benchmarking focal multi-label backbones (EMA + CutMix/Mixup + Warmup) ===")
     manifest = processed_dir / "splits_manifest.csv"

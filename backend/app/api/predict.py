@@ -29,7 +29,11 @@ from backend.app.services.recommendation_engine import (
 from backend.app.services.security import CurrentUser, DbSession, limiter
 from backend.app.services.storage import storage_service
 from ml.inference.predictor import DiseasePredictor
-from ml.preprocessing.image_utils import InvalidImageError, validate_and_load_image
+from ml.preprocessing.image_utils import (
+    InvalidImageError,
+    detect_image_magic,
+    validate_and_load_image,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Prediction"])
@@ -136,6 +140,12 @@ async def predict_disease(
             detail=f"File exceeds maximum allowed size of {settings.max_upload_size_mb} MB.",
         )
 
+    if detect_image_magic(raw_bytes) is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid image file signature. Upload a valid JPG, PNG, WEBP, or BMP image.",
+        )
+
     try:
         result, image_key, overlay_key = await run_in_threadpool(
             _run_inference_and_store,
@@ -197,7 +207,13 @@ async def predict_disease(
         model_version=result.model_version,
     )
     db.add(record)
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        storage_service.delete_key(image_key)
+        storage_service.delete_key(overlay_key)
+        raise
     db.refresh(record)
 
     return PredictionResponse(
@@ -214,6 +230,7 @@ async def predict_disease(
         top_predictions=[TopPredictionSchema(**p) for p in result.top_predictions],
         co_infections=[TopPredictionSchema(**p) for p in result.co_infections],
         severity=SeveritySchema(**severity) if severity else None,
+        saliency_map_base64=result.saliency_map_base64,
         quality=QualitySchema(**result.quality),
         ood_diagnostics=result.ood_diagnostics,
         recommendations=RecommendationSchema(**recommendation) if recommendation else None,

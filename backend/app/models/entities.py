@@ -32,6 +32,7 @@ class User(Base):
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(32), default="farmer", nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    token_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
     email_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     verification_token_hash: Mapped[str | None] = mapped_column(String(128), nullable=True)
     verification_expires_at: Mapped[datetime | None] = mapped_column(
@@ -133,4 +134,5 @@ class PredictionRecord(Base):
 
     __table_args__ = (
         Index("ix_prediction_records_user_created", "user_id", "created_at"),
+        Index("ix_prediction_records_review_created", "review_status", "created_at"),
     )

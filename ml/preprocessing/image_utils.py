@@ -12,9 +12,27 @@ import numpy as np
 from PIL import Image, ImageEnhance, ImageOps, UnidentifiedImageError
 from torchvision import transforms
 
+# Mitigate memory-exhaustion decompression bombs before Pillow fully allocates pixel buffers.
+Image.MAX_IMAGE_PIXELS = 32_000_000
+
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
 ALLOWED_FORMATS = {"JPEG", "JPG", "PNG", "WEBP", "BMP"}
+
+
+def detect_image_magic(raw_bytes: bytes) -> str | None:
+    """Inspect leading file magic bytes without decoding pixels."""
+    if len(raw_bytes) < 4:
+        return None
+    if raw_bytes[:3] == b"\xff\xd8\xff":
+        return "JPEG"
+    if raw_bytes[:8] == b"\x89PNG\r\n\x1a\n":
+        return "PNG"
+    if len(raw_bytes) >= 12 and raw_bytes[:4] == b"RIFF" and raw_bytes[8:12] == b"WEBP":
+        return "WEBP"
+    if raw_bytes[:2] == b"BM":
+        return "BMP"
+    return None
 
 
 class InvalidImageError(ValueError):
@@ -84,6 +102,67 @@ class FieldDomainSimulate:
         return out
 
 
+class CutPasteBackgroundDebias:
+    """Composite uniform-background studio leaves onto textured outdoor soil/grass/sky clutter."""
+
+    def __init__(self, p: float = 0.45) -> None:
+        self.p = p
+
+    @staticmethod
+    def _synthetic_outdoor_bg(h: int, w: int) -> np.ndarray:
+        mode = random.randint(0, 3)
+        bg = np.zeros((h, w, 3), dtype=np.uint8)
+        if mode == 0:
+            # Textured brown/loam soil
+            bg[:, :, 0] = np.random.randint(80, 145, size=(h, w), dtype=np.uint8)
+            bg[:, :, 1] = np.random.randint(58, 108, size=(h, w), dtype=np.uint8)
+            bg[:, :, 2] = np.random.randint(36, 80, size=(h, w), dtype=np.uint8)
+        elif mode == 1:
+            # Out-of-focus mixed canopy / field grass
+            bg[:, :, 0] = np.random.randint(45, 95, size=(h, w), dtype=np.uint8)
+            bg[:, :, 1] = np.random.randint(75, 135, size=(h, w), dtype=np.uint8)
+            bg[:, :, 2] = np.random.randint(30, 75, size=(h, w), dtype=np.uint8)
+        elif mode == 2:
+            # Overcast sky + sunlit bokeh gradient
+            grad = np.linspace(150, 235, h, dtype=np.uint8)[:, None]
+            bg[:, :, 0] = np.clip(grad - 15, 0, 255)
+            bg[:, :, 1] = np.clip(grad - 5, 0, 255)
+            bg[:, :, 2] = grad
+        else:
+            # Dry mulch / straw clutter
+            bg[:, :, 0] = np.random.randint(135, 195, size=(h, w), dtype=np.uint8)
+            bg[:, :, 1] = np.random.randint(115, 170, size=(h, w), dtype=np.uint8)
+            bg[:, :, 2] = np.random.randint(75, 125, size=(h, w), dtype=np.uint8)
+        return cv2.GaussianBlur(bg, (11, 11), sigmaX=3.5)
+
+    def __call__(self, img: Image.Image) -> Image.Image:
+        if random.random() > self.p:
+            return img
+        rgb = np.asarray(img, dtype=np.uint8)
+        h, w, _ = rgb.shape
+        if h < 32 or w < 32:
+            return img
+
+        hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
+        hue, sat, val = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
+        # Foliage + chlorotic/necrotic leaf body mask
+        fg = ((hue >= 8) & (hue <= 96) & (sat >= 24) & (val >= 18) & (val <= 246)).astype(
+            np.uint8
+        ) * 255
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+        fg_closed = cv2.morphologyEx(fg, cv2.MORPH_CLOSE, kernel)
+        fg_clean = cv2.morphologyEx(fg_closed, cv2.MORPH_OPEN, kernel)
+
+        fg_ratio = float(np.count_nonzero(fg_clean)) / float(h * w)
+        if fg_ratio < 0.12 or fg_ratio > 0.90:
+            return img
+
+        soft_alpha = cv2.GaussianBlur(fg_clean.astype(np.float32) / 255.0, (7, 7), sigmaX=1.5)[..., None]
+        bg = self._synthetic_outdoor_bg(h, w).astype(np.float32)
+        composited = np.clip(rgb.astype(np.float32) * soft_alpha + bg * (1.0 - soft_alpha), 0, 255)
+        return Image.fromarray(composited.astype(np.uint8))
+
+
 def validate_and_load_image(
     source: str | Path | bytes,
     min_width: int = 64,
@@ -115,7 +194,13 @@ def validate_and_load_image(
             raise InvalidImageError("Unsupported image source type.")
     except InvalidImageError:
         raise
-    except (UnidentifiedImageError, OSError, SyntaxError, ValueError) as exc:
+    except (
+        UnidentifiedImageError,
+        Image.DecompressionBombError,
+        OSError,
+        SyntaxError,
+        ValueError,
+    ) as exc:
         raise InvalidImageError(f"Corrupted or invalid image file: {exc}") from exc
 
     w, h = loaded.size
@@ -191,15 +276,20 @@ def hamming_distance(hash_a: int, hash_b: int) -> int:
 
 
 def get_train_transforms(image_size: int = 224, field_domain: bool = True) -> transforms.Compose:
-    """Training augmentation pipeline with optional outdoor field lighting/noise simulation."""
-    ops: list = [
-        transforms.RandomResizedCrop(image_size, scale=(0.68, 1.0), ratio=(0.82, 1.18)),
-        transforms.RandomHorizontalFlip(p=0.5),
-        transforms.RandomVerticalFlip(p=0.3),
-        transforms.RandomRotation(degrees=30),
-        transforms.RandomPerspective(distortion_scale=0.18, p=0.25),
-        transforms.ColorJitter(brightness=0.30, contrast=0.28, saturation=0.25, hue=0.05),
-    ]
+    """Training augmentation pipeline with cut-paste background debiasing and field simulation."""
+    ops: list = []
+    if field_domain:
+        ops.append(CutPasteBackgroundDebias(p=0.45))
+    ops.extend(
+        [
+            transforms.RandomResizedCrop(image_size, scale=(0.68, 1.0), ratio=(0.82, 1.18)),
+            transforms.RandomHorizontalFlip(p=0.5),
+            transforms.RandomVerticalFlip(p=0.3),
+            transforms.RandomRotation(degrees=30),
+            transforms.RandomPerspective(distortion_scale=0.18, p=0.25),
+            transforms.ColorJitter(brightness=0.30, contrast=0.28, saturation=0.25, hue=0.05),
+        ]
+    )
     if field_domain:
         ops.append(FieldDomainSimulate(p=0.6))
     ops.extend(

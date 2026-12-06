@@ -14,8 +14,38 @@ import type {
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) || "/api";
 const SESSION_HINT_KEY = "agrovision_has_session";
+const CSRF_COOKIE_NAME = "agrovision_csrf";
+const REQUEST_TIMEOUT_MS = 20000;
 let _inMemoryAccessToken: string | null = null;
 let _refreshInFlight: Promise<TokenResponse | null> | null = null;
+
+function readCookie(name: string): string | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+function csrfHeaders(): Record<string, string> {
+  const token = readCookie(CSRF_COOKIE_NAME);
+  return token ? { "X-CSRF-Token": token } : {};
+}
+
+async function fetchWithTimeout(input: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = globalThis.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(input, { ...init, signal: init.signal || controller.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new Error("Request timed out on slow connection. Please retry or save scan offline.", {
+        cause: err,
+      });
+    }
+    throw err;
+  } finally {
+    globalThis.clearTimeout(timeoutId);
+  }
+}
 
 // Ensure legacy localStorage JWTs are purged on load
 if (typeof window !== "undefined") {
@@ -48,9 +78,10 @@ export async function tryRefreshAccessToken(): Promise<TokenResponse | null> {
   }
   _refreshInFlight = (async () => {
     try {
-      const res = await fetch(`${API_BASE}/auth/refresh`, {
+      const res = await fetchWithTimeout(`${API_BASE}/auth/refresh`, {
         method: "POST",
         credentials: "include",
+        headers: csrfHeaders(),
       });
       if (!res.ok) {
         setStoredToken(null);
@@ -80,8 +111,12 @@ async function rawFetch(path: string, options: RequestInit = {}, allowRefresh = 
   if (!(options.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
+  if (path === "/auth/logout" && !headers.has("X-CSRF-Token")) {
+    const csrf = readCookie(CSRF_COOKIE_NAME);
+    if (csrf) headers.set("X-CSRF-Token", csrf);
+  }
 
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetchWithTimeout(`${API_BASE}${path}`, {
     ...options,
     headers,
     credentials: "include",

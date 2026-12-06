@@ -7,10 +7,11 @@ import logging
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
+from urllib.parse import urlparse
 
 import bcrypt
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from slowapi import Limiter
 from slowapi.util import get_remote_address
@@ -76,17 +77,67 @@ def hash_opaque_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def create_access_token(user_id: int, email: str, role: str) -> str:
-    """Issue a signed JWT access token with expiration."""
+def create_access_token(
+    user_id: int,
+    email: str,
+    role: str,
+    token_version: int = 1,
+) -> str:
+    """Issue a signed JWT access token with expiration and revocable token_version (`tv`)."""
     now = datetime.now(UTC)
     payload = {
         "sub": str(user_id),
         "email": email,
         "role": role,
+        "tv": int(token_version),
         "iat": now,
         "exp": now + timedelta(minutes=settings.access_token_expire_minutes),
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+
+
+def verify_csrf_and_origin(
+    request: Request,
+    csrf_cookie: str | None,
+    *,
+    require_double_submit: bool = True,
+) -> None:
+    """Validate Origin/Referer against allowed CORS origins and check double-submit X-CSRF-Token."""
+    origin_hdr = request.headers.get("origin")
+    referer_hdr = request.headers.get("referer")
+    allowed = {o.rstrip("/") for o in settings.cors_origin_list}
+    host_hdr = request.headers.get("host")
+    if host_hdr:
+        scheme = request.headers.get("x-forwarded-proto") or request.url.scheme or "http"
+        allowed.add(f"{scheme}://{host_hdr}".rstrip("/"))
+        allowed.add(f"http://{host_hdr}".rstrip("/"))
+        allowed.add(f"https://{host_hdr}".rstrip("/"))
+
+    candidate_origin: str | None = None
+    if origin_hdr:
+        candidate_origin = origin_hdr.rstrip("/")
+    elif referer_hdr:
+        parsed = urlparse(referer_hdr)
+        if parsed.scheme and parsed.netloc:
+            candidate_origin = f"{parsed.scheme}://{parsed.netloc}".rstrip("/")
+
+    if candidate_origin is not None and candidate_origin not in allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cross-origin cookie request rejected.",
+        )
+
+    if require_double_submit:
+        header_token = request.headers.get("x-csrf-token")
+        if (
+            not csrf_cookie
+            or not header_token
+            or not secrets.compare_digest(csrf_cookie, header_token)
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Invalid or missing CSRF token.",
+            )
 
 
 def decode_access_token(token: str) -> dict:
@@ -128,6 +179,13 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User account not found or deactivated.",
+        )
+    token_tv = payload.get("tv")
+    if token_tv is None or int(token_tv) != int(getattr(user, "token_version", 1)):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session has been revoked. Please sign in again.",
+            headers={"WWW-Authenticate": "Bearer"},
         )
     return user
 
