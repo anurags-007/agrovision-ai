@@ -99,7 +99,7 @@ services:
       RATE_LIMIT_AUTH: ${RATE_LIMIT_AUTH:-20/minute}
       MODEL_PATH: ml/saved_models/best_convnext_tiny.onnx
       MODEL_METADATA_PATH: ml/saved_models/model_metadata.json
-      DATASET_REPORT_PATH: ml/dataset/processed/dataset_report.json
+      DATASET_REPORT_PATH: ml/saved_models/dataset_report.json
       ADMIN_BOOTSTRAP_EMAIL: ${ADMIN_BOOTSTRAP_EMAIL:-admin@agrovision.ai}
       ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:-}
     ports:
