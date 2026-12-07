@@ -1,6 +1,6 @@
 """Add user.token_version for immediate access-JWT revocation and review queue composite index.
 
-Revision ID: 0005_user_token_version_and_indexes
+Revision ID: 0005_token_ver_and_indexes
 Revises: 0004_agronomist_scan_review
 Create Date: 2026-12-06
 """
@@ -8,7 +8,7 @@ Create Date: 2026-12-06
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0005_user_token_version_and_indexes"
+revision = "0005_token_ver_and_indexes"
 down_revision = "0004_agronomist_scan_review"
 branch_labels = None
 depends_on = None

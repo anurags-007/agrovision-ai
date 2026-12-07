@@ -47,10 +47,13 @@ def _make_synthetic_ood(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         return
+    # Smooth gradient (low Laplacian variance, zero green foliage) so quality/OOD gates reject reliably
+    grad = np.linspace(60, 140, 256, dtype=np.uint8)[:, None]
     arr = np.zeros((256, 256, 3), dtype=np.uint8)
-    arr[:, :128] = [25, 45, 215]
-    arr[:, 128:] = [195, 35, 160]
-    Image.fromarray(arr).save(path, format="JPEG", quality=90)
+    arr[:, :, 0] = 35
+    arr[:, :, 1] = grad // 2
+    arr[:, :, 2] = grad
+    Image.fromarray(arr).save(path, format="JPEG", quality=92)
 
 
 def _download_bundle_if_configured(save_dir: Path) -> bool:

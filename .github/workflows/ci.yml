@@ -36,7 +36,7 @@ jobs:
       DATABASE_URL: postgresql+psycopg2://agrovision:agrovision_ci_password@localhost:5432/agrovision_db
       REDIS_URL: redis://localhost:6379/0
       STORAGE_BACKEND: local
-      JWT_SECRET_KEY: ci-ephemeral-secret-key-at-least-32-chars
+      JWT_SECRET_KEY: ci-ephemeral-signing-key-at-least-32-chars
 
     steps:
       - uses: actions/checkout@v4
@@ -100,32 +100,46 @@ jobs:
       - name: Prepare deterministic CI weights, fixtures, DB, and admin seed
         env:
           DATABASE_URL: sqlite:///./agrovision_dev.db
-          ADMIN_BOOTSTRAP_PASSWORD: ${{ secrets.ADMIN_BOOTSTRAP_PASSWORD || 'AgroAdmin123!' }}
         run: |
           python scripts/prepare_ci_fixtures.py
           alembic -c backend/alembic.ini upgrade head
-          python scripts/seed_admin.py --email admin@agrovision.ai --password "$ADMIN_BOOTSTRAP_PASSWORD"
+          python scripts/seed_admin.py --email admin@agrovision.ai --password "AgroAdmin123!"
       - name: Run Playwright E2E tests (desktop + mobile)
         env:
-          JWT_SECRET_KEY: ci-ephemeral-secret-key-at-least-32-chars
+          JWT_SECRET_KEY: ci-ephemeral-signing-key-at-least-32-chars
         run: |
           uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 &
           cd frontend && npm run dev -- --host 127.0.0.1 --port 5173 &
-          sleep 5
+          python3 - <<'PY'
+          import time, urllib.request
+          for _ in range(30):
+              try:
+                  with urllib.request.urlopen("http://127.0.0.1:8000/api/health", timeout=2) as r1, urllib.request.urlopen("http://127.0.0.1:5173", timeout=2) as r2:
+                      if r1.status == 200 and r2.status == 200:
+                          raise SystemExit(0)
+              except Exception:
+                  pass
+              time.sleep(1)
+          raise SystemExit("Timed out waiting for E2E backend/frontend servers")
+          PY
           cd frontend && npx playwright test
 
   docker-e2e-integration:
     runs-on: ubuntu-latest
     needs: [backend, frontend]
     env:
-      JWT_SECRET_KEY: ci-docker-e2e-secret-key-at-least-32-chars
+      JWT_SECRET_KEY: ci-docker-e2e-signing-key-at-least-32-chars
       ENVIRONMENT: production
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
       - name: Prepare CI ONNX/PT fixtures and validate Compose config
         run: |
-          python3 -m pip install -q --extra-index-url https://download.pytorch.org/whl/cpu torch torchvision numpy pillow onnx onnxruntime onnxscript timm opencv-python-headless
-          python3 scripts/prepare_ci_fixtures.py
+          python -m pip install -q --extra-index-url https://download.pytorch.org/whl/cpu torch torchvision numpy pillow onnx onnxruntime onnxscript opencv-python-headless
+          python scripts/prepare_ci_fixtures.py
           docker compose config --quiet
           docker compose up --build -d
       - name: Wait for TLS Nginx & Backend health (PostgreSQL 16 + Redis + MinIO)

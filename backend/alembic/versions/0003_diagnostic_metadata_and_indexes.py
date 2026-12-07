@@ -1,6 +1,6 @@
 """Persist full diagnostic metadata (segmentation, co-infections, OOD) and composite index.
 
-Revision ID: 0003_diagnostic_metadata_and_indexes
+Revision ID: 0003_diagnostic_metadata
 Revises: 0002_storage_and_auth_lifecycle
 Create Date: 2026-12-03
 """
@@ -8,7 +8,7 @@ Create Date: 2026-12-03
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0003_diagnostic_metadata_and_indexes"
+revision = "0003_diagnostic_metadata"
 down_revision = "0002_storage_and_auth_lifecycle"
 branch_labels = None
 depends_on = None

@@ -1,7 +1,7 @@
 """Add agronomist scan-review workflow columns to prediction_records.
 
 Revision ID: 0004_agronomist_scan_review
-Revises: 0003_diagnostic_metadata_and_indexes
+Revises: 0003_diagnostic_metadata
 Create Date: 2026-12-03
 """
 
@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "0004_agronomist_scan_review"
-down_revision = "0003_diagnostic_metadata_and_indexes"
+down_revision = "0003_diagnostic_metadata"
 branch_labels = None
 depends_on = None
 
