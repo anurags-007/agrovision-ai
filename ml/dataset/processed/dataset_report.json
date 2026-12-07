@@ -3,24 +3,24 @@
   "seed": 42,
   "max_per_class": 1200,
   "max_hamming_dedup": 4,
-  "total_images": 32166,
+  "total_images": 32869,
   "split_totals": {
-    "train": 22516,
-    "val": 4827,
-    "test": 4823
+    "train": 23009,
+    "val": 4933,
+    "test": 4927
   },
   "corrupted_images_removed": 2,
   "corrupted_details": [
     {
-      "filepath": "/tmp/agrovision-ai/ml/dataset/raw/Potato___Late_blight/pd_train_00071.jpg",
+      "filepath": "/tmp/agrovision-ai/ml/dataset/raw/Potato___Late_blight/pd_train_00072.jpg",
       "reason": "Unsupported image format: MPO"
     },
     {
-      "filepath": "/tmp/agrovision-ai/ml/dataset/raw/Corn___Common_rust/pd_train_00050.jpg",
+      "filepath": "/tmp/agrovision-ai/ml/dataset/raw/Corn___Common_rust/pd_train_00045.jpg",
       "reason": "Unsupported image format: MPO"
     }
   ],
-  "duplicate_groups_with_multiple_images": 979,
+  "duplicate_groups_with_multiple_images": 1985,
   "leakage_verified_zero_overlap": true,
   "classes": {
     "Tomato___Bacterial_spot": {
@@ -124,12 +124,12 @@
         "test": 180
       },
       "sources": {
-        "plantvillage": 1198,
+        "plantvillage": 398,
         "plantdoc": 2,
-        "huggingface": 0
+        "huggingface": 800
       },
-      "duplicate_groups": 1187,
-      "multi_image_duplicate_groups": 12
+      "duplicate_groups": 997,
+      "multi_image_duplicate_groups": 197
     },
     "Tomato___Yellow_Leaf_Curl_Virus": {
       "crop": "Tomato",
@@ -146,8 +146,8 @@
         "plantdoc": 75,
         "huggingface": 0
       },
-      "duplicate_groups": 1191,
-      "multi_image_duplicate_groups": 9
+      "duplicate_groups": 1190,
+      "multi_image_duplicate_groups": 10
     },
     "Tomato___healthy": {
       "crop": "Tomato",
@@ -272,8 +272,8 @@
         "plantdoc": 110,
         "huggingface": 0
       },
-      "duplicate_groups": 1050,
-      "multi_image_duplicate_groups": 66
+      "duplicate_groups": 1057,
+      "multi_image_duplicate_groups": 83
     },
     "Corn___Northern_Leaf_Blight": {
       "crop": "Maize (Corn)",
@@ -326,7 +326,7 @@
         "plantdoc": 0,
         "huggingface": 800
       },
-      "duplicate_groups": 1175,
+      "duplicate_groups": 1176,
       "multi_image_duplicate_groups": 12
     },
     "Apple___Apple_scab": {
@@ -351,19 +351,19 @@
       "crop": "Apple",
       "disease": "Black Rot",
       "is_healthy": false,
-      "total": 621,
+      "total": 1200,
       "splits": {
-        "train": 435,
-        "val": 93,
-        "test": 93
+        "train": 840,
+        "val": 180,
+        "test": 180
       },
       "sources": {
-        "plantvillage": 621,
+        "plantvillage": 579,
         "plantdoc": 0,
-        "huggingface": 0
+        "huggingface": 621
       },
       "duplicate_groups": 619,
-      "multi_image_duplicate_groups": 2
+      "multi_image_duplicate_groups": 577
     },
     "Apple___Cedar_apple_rust": {
       "crop": "Apple",
@@ -398,8 +398,8 @@
         "plantdoc": 85,
         "huggingface": 0
       },
-      "duplicate_groups": 1189,
-      "multi_image_duplicate_groups": 11
+      "duplicate_groups": 1190,
+      "multi_image_duplicate_groups": 9
     },
     "Grape___Black_rot": {
       "crop": "Grape",
@@ -425,35 +425,35 @@
       "is_healthy": false,
       "total": 1200,
       "splits": {
-        "train": 840,
-        "val": 181,
+        "train": 841,
+        "val": 180,
         "test": 179
       },
       "sources": {
-        "plantvillage": 1200,
+        "plantvillage": 400,
         "plantdoc": 0,
-        "huggingface": 0
+        "huggingface": 800
       },
-      "duplicate_groups": 1181,
-      "multi_image_duplicate_groups": 14
+      "duplicate_groups": 948,
+      "multi_image_duplicate_groups": 243
     },
     "Grape___Leaf_blight": {
       "crop": "Grape",
       "disease": "Leaf Blight (Isariopsis)",
       "is_healthy": false,
-      "total": 1076,
+      "total": 1200,
       "splits": {
-        "train": 753,
-        "val": 161,
-        "test": 162
+        "train": 840,
+        "val": 180,
+        "test": 180
       },
       "sources": {
-        "plantvillage": 1076,
+        "plantvillage": 400,
         "plantdoc": 0,
-        "huggingface": 0
+        "huggingface": 800
       },
-      "duplicate_groups": 1070,
-      "multi_image_duplicate_groups": 4
+      "duplicate_groups": 1195,
+      "multi_image_duplicate_groups": 5
     },
     "Grape___healthy": {
       "crop": "Grape",
@@ -462,8 +462,8 @@
       "total": 480,
       "splits": {
         "train": 336,
-        "val": 72,
-        "test": 72
+        "val": 73,
+        "test": 71
       },
       "sources": {
         "plantvillage": 423,
@@ -570,8 +570,8 @@
       "total": 480,
       "splits": {
         "train": 336,
-        "val": 72,
-        "test": 72
+        "val": 73,
+        "test": 71
       },
       "sources": {
         "plantvillage": 0,
@@ -588,8 +588,8 @@
       "total": 480,
       "splits": {
         "train": 336,
-        "val": 73,
-        "test": 71
+        "val": 72,
+        "test": 72
       },
       "sources": {
         "plantvillage": 0,
@@ -606,8 +606,8 @@
       "total": 468,
       "splits": {
         "train": 328,
-        "val": 70,
-        "test": 70
+        "val": 71,
+        "test": 69
       },
       "sources": {
         "plantvillage": 0,
@@ -642,8 +642,8 @@
       "total": 590,
       "splits": {
         "train": 413,
-        "val": 89,
-        "test": 88
+        "val": 88,
+        "test": 89
       },
       "sources": {
         "plantvillage": 0,

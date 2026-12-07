@@ -4,7 +4,7 @@
   "loss_mode": "focal_multi_label",
   "checkpoint_path": "ml/saved_models/best_convnext_tiny.pt",
   "image_size": 224,
-  "temperature": 0.7774,
+  "temperature": 0.6657,
   "labels": [
     "Tomato___Bacterial_spot",
     "Tomato___Early_blight",
@@ -104,6 +104,10 @@
       "plantvillage_dir": "Tomato___Spider_mites Two-spotted_spider_mite",
       "plantdoc_dirs": [
         "Tomato two spotted spider mites leaf"
+      ],
+      "hf_dataset": "Project-AgML/Plant_leaf_diseases_dataset_classification",
+      "hf_label_match": [
+        "spider_mites"
       ]
     },
     {
@@ -236,7 +240,11 @@
       "disease": "Black Rot",
       "is_healthy": false,
       "plantvillage_dir": "Apple___Black_rot",
-      "plantdoc_dirs": []
+      "plantdoc_dirs": [],
+      "hf_dataset": "Project-AgML/Plant_leaf_diseases_dataset_classification",
+      "hf_label_match": [
+        "apple___black_rot"
+      ]
     },
     {
       "label": "Apple___Cedar_apple_rust",
@@ -274,7 +282,11 @@
       "disease": "Esca (Black Measles)",
       "is_healthy": false,
       "plantvillage_dir": "Grape___Esca_(Black_Measles)",
-      "plantdoc_dirs": []
+      "plantdoc_dirs": [],
+      "hf_dataset": "Project-AgML/Plant_leaf_diseases_dataset_classification",
+      "hf_label_match": [
+        "esca"
+      ]
     },
     {
       "label": "Grape___Leaf_blight",
@@ -282,7 +294,12 @@
       "disease": "Leaf Blight (Isariopsis)",
       "is_healthy": false,
       "plantvillage_dir": "Grape___Leaf_blight_(Isariopsis_Leaf_Spot)",
-      "plantdoc_dirs": []
+      "plantdoc_dirs": [],
+      "hf_dataset": "Project-AgML/Plant_leaf_diseases_dataset_classification",
+      "hf_label_match": [
+        "isariopsis",
+        "leaf_blight"
+      ]
     },
     {
       "label": "Grape___healthy",
@@ -484,16 +501,16 @@
     }
   ],
   "test_metrics": {
-    "accuracy": 0.9739,
-    "precision_macro": 0.9775,
-    "recall_macro": 0.9743,
-    "f1_macro": 0.9757,
-    "f1_weighted": 0.9738,
-    "field_accuracy": 0.9229,
-    "field_f1_macro": 0.7753,
-    "roc_auc_ovr_macro": 0.9996,
-    "ece_before_calibration": 0.0134,
-    "ece_after_calibration": 0.0096
+    "accuracy": 0.9543,
+    "precision_macro": 0.9659,
+    "recall_macro": 0.962,
+    "f1_macro": 0.959,
+    "f1_weighted": 0.9525,
+    "field_accuracy": 0.8919,
+    "field_f1_macro": 0.7879,
+    "roc_auc_ovr_macro": 0.9992,
+    "ece_before_calibration": 0.0277,
+    "ece_after_calibration": 0.0146
   },
   "confidence_threshold": 0.55,
   "entropy_threshold": 0.65

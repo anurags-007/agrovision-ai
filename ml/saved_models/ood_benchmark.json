@@ -1,13 +1,13 @@
 {
-  "in_distribution_test_samples": 4823,
-  "ood_samples": 584,
-  "energy_threshold_p97_5": -2.6047,
-  "mahalanobis_threshold_p97_5": 330.4628,
-  "energy_auroc": 0.95,
-  "mahalanobis_auroc": 0.9721,
-  "cosine_auroc": 0.9598,
-  "combined_auroc": 0.9646,
-  "combined_threshold_p95": 2.1679,
-  "ood_tpr_at_thresholds": 0.7842,
-  "id_fpr_at_thresholds": 0.0558
+  "in_distribution_test_samples": 4927,
+  "ood_samples": 754,
+  "energy_threshold_p97_5": -1.2743,
+  "mahalanobis_threshold_p97_5": 317.534,
+  "energy_auroc": 0.9206,
+  "mahalanobis_auroc": 0.9785,
+  "cosine_auroc": 0.9672,
+  "combined_auroc": 0.97,
+  "combined_threshold_p95": 1.2639,
+  "ood_tpr_at_thresholds": 0.9271,
+  "id_fpr_at_thresholds": 0.0769
 }

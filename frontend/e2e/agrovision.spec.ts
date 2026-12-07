@@ -168,7 +168,7 @@ test.describe("AgroVision AI End-to-End Verification", () => {
     await expect(
       page.getByRole("heading", { name: /Admin System & Model Console/i })
     ).toBeVisible();
-    await expect(page.getByText(/97\.39%/i)).toBeVisible();
+    await expect(page.getByText(/95\.43%/i)).toBeVisible();
     await expect(page.getByText(/convnext_tiny/i).first()).toBeVisible();
     if (isDesktop) {
       await expect(page.getByAltText(/Test Confusion Matrix/i)).toBeVisible();
