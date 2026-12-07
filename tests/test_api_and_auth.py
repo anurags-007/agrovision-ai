@@ -491,10 +491,15 @@ def test_health_telemetry_crop_gating_and_seed_admin(client: TestClient, monkeyp
     ok_health = client.get("/api/health")
     assert ok_health.status_code == 200
     h_json = ok_health.json()
-    assert h_json["redis"] == "fallback_memory"
+    assert h_json["redis"] == ("ok" if settings.redis_url else "fallback_memory")
     assert h_json["storage"] == "ok"
     assert h_json["storage_backend"] == "local"
     assert "ml_runtime" in h_json
+
+    monkeypatch.setattr(settings, "redis_url", "")
+    fallback_health = client.get("/api/health")
+    assert fallback_health.status_code == 200
+    assert fallback_health.json()["redis"] == "fallback_memory"
 
     monkeypatch.setattr(settings, "redis_url", "redis://127.0.0.1:6399/9")
     bad_health = client.get("/api/health")

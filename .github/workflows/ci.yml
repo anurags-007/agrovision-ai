@@ -109,7 +109,7 @@ jobs:
           JWT_SECRET_KEY: ci-ephemeral-signing-key-at-least-32-chars
         run: |
           uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 &
-          cd frontend && npm run dev -- --host 127.0.0.1 --port 5173 &
+          npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173 &
           python3 - <<'PY'
           import time, urllib.request
           for _ in range(30):
