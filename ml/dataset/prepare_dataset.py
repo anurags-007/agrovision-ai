@@ -23,24 +23,6 @@ DEFAULT_PROCESSED_DIR = ROOT_DIR / "ml" / "dataset" / "processed"
 DEFAULT_CONFIG = ROOT_DIR / "ml" / "dataset" / "class_config.json"
 
 
-class UnionFind:
-    """Disjoint-set structure to group near-duplicate images before splitting."""
-
-    def __init__(self, n: int) -> None:
-        self.parent = list(range(n))
-
-    def find(self, x: int) -> int:
-        while self.parent[x] != x:
-            self.parent[x] = self.parent[self.parent[x]]
-            x = self.parent[x]
-        return x
-
-    def union(self, a: int, b: int) -> None:
-        ra, rb = self.find(a), self.find(b)
-        if ra != rb:
-            self.parent[rb] = ra
-
-
 def cluster_near_duplicates(
     hashes: list[int], max_hamming: int = 4, max_cluster_size: int = 16
 ) -> list[int]:

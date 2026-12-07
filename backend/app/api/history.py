@@ -429,9 +429,11 @@ def export_scan_pdf(
     img_bytes = storage_service.load_bytes(record.image_object_key)
     ov_bytes = storage_service.load_bytes(record.overlay_object_key)
     if img_bytes:
-        pdf.image(io.BytesIO(img_bytes), x=12, y=y_cursor, w=50)
+        with io.BytesIO(img_bytes) as img_buf:
+            pdf.image(img_buf, x=12, y=y_cursor, w=50)
     if ov_bytes:
-        pdf.image(io.BytesIO(ov_bytes), x=68, y=y_cursor, w=50)
+        with io.BytesIO(ov_bytes) as ov_buf:
+            pdf.image(ov_buf, x=68, y=y_cursor, w=50)
     if img_bytes or ov_bytes:
         pdf.set_y(y_cursor + 54)
 
@@ -463,8 +465,8 @@ def export_scan_pdf(
             7,
             _safe_pdf_text(
                 f"{labels_i18n['severity']}: {record.severity_category} "
-                f"(Healthy: {record.healthy_leaf_area_pct:.1f}%, "
-                f"Affected: {record.affected_leaf_area_pct:.1f}%)",
+                f"(Healthy: {(record.healthy_leaf_area_pct or 0.0):.1f}%, "
+                f"Affected: {(record.affected_leaf_area_pct or 0.0):.1f}%)",
                 unicode_ready,
             ),
             new_x="LMARGIN",

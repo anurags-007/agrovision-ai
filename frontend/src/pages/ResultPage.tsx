@@ -80,7 +80,7 @@ export function ResultPage() {
           segmentation_method: item.segmentation_method ?? "opencv_hsv_fallback",
           segmentation_confidence: item.segmentation_confidence ?? 0,
           overlay_mask_base64: overlayUrl,
-          is_experimental: item.segmentation_method !== "learned_unet",
+          is_experimental: !(item.segmentation_method || "").startsWith("learned_unet"),
           disclaimer:
             "Visual severity estimate based on leaf vs. lesion segmentation. This is not a laboratory diagnosis and is independent of classification confidence.",
         }

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import base64
-import io
 import json
 import math
 import os
@@ -17,14 +15,20 @@ from PIL import Image
 
 from ml.inference.leaf_detector import DEFAULT_LEAF_DETECTOR_PATH, LeafPreFilter
 from ml.inference.ood_detector import DEFAULT_OOD_STATS, FeatureOODDetector
-from ml.inference.severity import estimate_leaf_severity
+from ml.inference.severity import (
+    DEFAULT_UNET_PATH,
+    _get_unet_onnx,
+    estimate_leaf_severity,
+)
 from ml.preprocessing.image_utils import (
     assess_visual_quality,
+    encode_rgb_png_base64,
     get_eval_transforms,
     get_tta_views,
+    pil_to_normalized_chw,
     validate_and_load_image,
 )
-from ml.training.models import build_model, forward_with_features
+from ml.training.models import build_model, forward_with_features_and_cam
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_METADATA_PATH = ROOT_DIR / "ml" / "saved_models" / "model_metadata.json"
@@ -88,7 +92,7 @@ class DiseasePredictor:
         use_tta: bool = True,
         adaptive_tta: bool = True,
         prefer_onnx: bool = True,
-        prefer_int8: bool = True,
+        prefer_int8: bool = False,
         include_saliency: bool = True,
     ) -> None:
         if not metadata_path.exists():
@@ -124,8 +128,10 @@ class DiseasePredictor:
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.transform = get_eval_transforms(self.image_size)
 
-        # Prefer dual-output ONNX Runtime session when available (optional INT8)
+        # Prefer ONNX Runtime session when available (optional INT8 + single-pass spatial_cam)
         self.onnx_session = None
+        self._onnx_out_names: list[str] = ["logits", "features"]
+        self._onnx_has_cam = False
         self.runtime_backend = "pytorch"
         int8_candidate = ckpt_rel.with_name(f"{ckpt_rel.stem}.int8.onnx")
         onnx_candidate = (
@@ -154,7 +160,16 @@ class DiseasePredictor:
                 out_names = [o.name for o in sess.get_outputs()]
                 if "logits" in out_names and "features" in out_names:
                     self.onnx_session = sess
+                    self._onnx_has_cam = "spatial_cam" in out_names
+                    self._onnx_out_names = (
+                        ["logits", "features", "spatial_cam"]
+                        if self._onnx_has_cam
+                        else ["logits", "features"]
+                    )
                     self.runtime_backend = "onnxruntime"
+                    # Pre-warm session once so first live request pays zero allocator jitter
+                    dummy_in = np.zeros((1, 3, self.image_size, self.image_size), dtype=np.float32)
+                    sess.run(self._onnx_out_names, {"image": dummy_in})
             except (ImportError, OSError, RuntimeError, ValueError):
                 self.onnx_session = None
 
@@ -169,23 +184,27 @@ class DiseasePredictor:
             self.model.eval()
 
         self.leaf_filter = LeafPreFilter(weights_path=leaf_detector_path)
+        _ = _get_unet_onnx(self.severity_unet_path or DEFAULT_UNET_PATH)
         self.ood_detector = (
             FeatureOODDetector(stats_path=ood_stats_path) if ood_stats_path.exists() else None
         )
+
+    def _run_onnx_np(self, arr_in: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
+        assert self.onnx_session is not None
+        outputs = self.onnx_session.run(self._onnx_out_names, {"image": arr_in})
+        cam_np = outputs[2] if self._onnx_has_cam and len(outputs) > 2 else None
+        return outputs[0], outputs[1], cam_np
 
     def _run_batch(self, batch_tensor: torch.Tensor) -> tuple[np.ndarray, np.ndarray]:
         """Execute a forward pass via ONNX Runtime (preferred) or PyTorch fallback."""
         if self.onnx_session is not None:
             arr_in = np.ascontiguousarray(batch_tensor.numpy(), dtype=np.float32)
-            logits_np, feats_np = self.onnx_session.run(
-                ["logits", "features"],
-                {"image": arr_in},
-            )
+            logits_np, feats_np, _ = self._run_onnx_np(arr_in)
             return logits_np, feats_np
 
         assert self.model is not None
         with torch.no_grad():
-            logits_t, feats_t = forward_with_features(
+            logits_t, feats_t, _ = forward_with_features_and_cam(
                 self.model, self.arch, batch_tensor.to(self.device)
             )
         return logits_t.cpu().numpy(), feats_t.cpu().numpy()
@@ -200,24 +219,28 @@ class DiseasePredictor:
     def _render_saliency_overlay(
         self,
         infer_img: Image.Image,
-        primary_tensor: torch.Tensor,
+        primary_tensor: torch.Tensor | None,
         target_idx: int,
         base_logit: float,
+        spatial_cam: np.ndarray | None = None,
     ) -> str | None:
-        """Generate a 200x200 classifier saliency overlay via PyTorch grads or batched ONNX occlusion."""
+        """Generate a 200x200 classifier saliency overlay via single-pass spatial CAM or fallback."""
         try:
             heat: np.ndarray | None = None
-            if self.model is not None:
+            if spatial_cam is not None:
+                cam_2d = np.maximum(0.0, spatial_cam[0, target_idx]).astype(np.float32)
+                heat = cv2.resize(cam_2d, (200, 200), interpolation=cv2.INTER_CUBIC)
+            elif self.model is not None and primary_tensor is not None:
                 inp = primary_tensor.clone().detach().to(self.device).requires_grad_(True)
                 self.model.zero_grad(set_to_none=True)
-                logits_t, _ = forward_with_features(self.model, self.arch, inp)
+                logits_t, _, _ = forward_with_features_and_cam(self.model, self.arch, inp)
                 logits_t[0, target_idx].backward()
                 if inp.grad is None:
                     return None
                 grad = inp.grad.detach().abs().max(dim=1).values[0].cpu().numpy()
                 grad = cv2.GaussianBlur(grad.astype(np.float32), (17, 17), sigmaX=4.0)
                 heat = cv2.resize(grad, (200, 200), interpolation=cv2.INTER_CUBIC)
-            elif self.onnx_session is not None:
+            elif self.onnx_session is not None and primary_tensor is not None:
                 h_t, w_t = int(primary_tensor.shape[2]), int(primary_tensor.shape[3])
                 yy, xx = np.mgrid[0:h_t, 0:w_t].astype(np.float32)
                 centers = [
@@ -252,11 +275,12 @@ class DiseasePredictor:
                 norm_u8 = np.clip(((heat - h_min) / (h_max - h_min)) * 255.0, 0, 255).astype(np.uint8)
             heatmap_bgr = cv2.applyColorMap(norm_u8, cv2.COLORMAP_JET)
             heatmap_rgb = cv2.cvtColor(heatmap_bgr, cv2.COLOR_BGR2RGB).astype(np.float32)
-            base_rgb = np.array(infer_img.resize((200, 200), Image.Resampling.BILINEAR)).astype(np.float32)
+            base_arr = np.asarray(infer_img, dtype=np.uint8)
+            base_rgb = cv2.resize(base_arr, (200, 200), interpolation=cv2.INTER_LINEAR).astype(
+                np.float32
+            )
             blended = np.clip(base_rgb * 0.58 + heatmap_rgb * 0.42, 0, 255).astype(np.uint8)
-            buf = io.BytesIO()
-            Image.fromarray(blended).save(buf, format="PNG")
-            return f"data:image/png;base64,{base64.b64encode(buf.getvalue()).decode('ascii')}"
+            return encode_rgb_png_base64(blended)
         except (OSError, RuntimeError, ValueError, cv2.error):
             return None
 
@@ -270,9 +294,13 @@ class DiseasePredictor:
             return probs, softmax_dist
         return softmax_dist, softmax_dist
 
-    def predict(self, image_source: str | Path | bytes) -> PredictionResult:
+    def predict(self, image_source: str | Path | bytes | Image.Image) -> PredictionResult:
         """Run quality gate -> Stage-1 leaf filter -> ONNX/PyTorch adaptive TTA -> Stage-2 OOD -> severity."""
-        pil_img = validate_and_load_image(image_source)
+        pil_img = (
+            image_source.convert("RGB")
+            if isinstance(image_source, Image.Image)
+            else validate_and_load_image(image_source)
+        )
         quality = assess_visual_quality(pil_img)
         quality_dict = asdict(quality)
 
@@ -318,8 +346,14 @@ class DiseasePredictor:
             )
 
         infer_img = leaf_res.cropped_image
-        primary_tensor = self.transform(infer_img).unsqueeze(0)
-        primary_logits, primary_feats = self._run_batch(primary_tensor)
+        primary_tensor: torch.Tensor | None = None
+        primary_cam: np.ndarray | None = None
+        if self.onnx_session is not None:
+            primary_arr = pil_to_normalized_chw(infer_img, self.image_size)
+            primary_logits, primary_feats, primary_cam = self._run_onnx_np(primary_arr)
+        else:
+            primary_tensor = self.transform(infer_img).unsqueeze(0)
+            primary_logits, primary_feats = self._run_batch(primary_tensor)
         probs_1, norm_1 = self._logits_to_probs(primary_logits[0])
         num_classes = len(self.labels)
         entropy_1 = self._normalized_entropy(norm_1, num_classes)
@@ -436,16 +470,18 @@ class DiseasePredictor:
             if self.severity_unet_path is not None
             else estimate_leaf_severity(infer_img).to_dict()
         )
-        saliency_b64 = (
-            self._render_saliency_overlay(
+        if self.include_saliency:
+            if primary_cam is None and primary_tensor is None and not self._onnx_has_cam:
+                primary_tensor = self.transform(infer_img).unsqueeze(0)
+            saliency_b64 = self._render_saliency_overlay(
                 infer_img,
                 primary_tensor,
                 max_idx,
                 float(primary_logits[0, max_idx]),
+                spatial_cam=primary_cam,
             )
-            if self.include_saliency
-            else None
-        )
+        else:
+            saliency_b64 = None
 
         return PredictionResult(
             is_supported=True,

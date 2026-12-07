@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Cpu, Database, Download, ShieldCheck, Users } from "lucide-react";
 import { api } from "../services/api";
@@ -89,6 +89,12 @@ export function AdminPage() {
     }
   };
 
+  const metrics = overview?.model_info.test_metrics ?? null;
+  const perClassEntries = useMemo(
+    () => (overview?.model_info.per_class ? Object.entries(overview.model_info.per_class) : []),
+    [overview]
+  );
+
   if (loading) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center">
@@ -107,10 +113,6 @@ export function AdminPage() {
     );
   }
 
-  const metrics = overview.model_info.test_metrics;
-  const perClassEntries = overview.model_info.per_class
-    ? Object.entries(overview.model_info.per_class)
-    : [];
   const runtime = health?.ml_runtime ?? null;
   const hasFallback =
     overview.model_info.supported_classes < 38 ||

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlertTriangle,
@@ -43,7 +43,7 @@ const severityStyles: Record<string, string> = {
   Severe: "bg-rose-100 text-rose-800 border-rose-200",
 };
 
-export function ResultView({
+export const ResultView = memo(function ResultView({
   scanId,
   filename,
   imageUrl,
@@ -410,7 +410,7 @@ export function ResultView({
       )}
     </div>
   );
-}
+});
 
 function GuidanceList({ title, items }: { title: string; items: string[] }) {
   return (

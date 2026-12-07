@@ -1062,13 +1062,6 @@ RECOMMENDATION_KB: dict[str, dict] = {
 }
 
 
-def _normalize_lang(lang: str | None) -> str:
-    if not lang:
-        return "en"
-    code = lang.split(",")[0].split(";")[0].strip().split("-")[0].lower()
-    return code if code in {"en", "hi", "mr"} else "en"
-
-
 _ACTIVE_LABELS_CACHE: dict[str, tuple[int, set[str]]] = {}
 
 

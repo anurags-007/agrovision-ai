@@ -17,7 +17,37 @@ Image.MAX_IMAGE_PIXELS = 32_000_000
 
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
+_MEAN_ARR = np.array(IMAGENET_MEAN, dtype=np.float32).reshape(1, 1, 3)
+_INV_STD_ARR = (1.0 / np.array(IMAGENET_STD, dtype=np.float32)).reshape(1, 1, 3)
+_INV_255 = np.float32(1.0 / 255.0)
 ALLOWED_FORMATS = {"JPEG", "JPG", "PNG", "WEBP", "BMP"}
+
+
+def pil_to_normalized_chw(image: Image.Image, size: int) -> np.ndarray:
+    """Fast vectorized PIL RGB -> contiguous NCHW float32 array normalized by ImageNet stats."""
+    src_rgb = np.asarray(image, dtype=np.uint8)
+    if src_rgb.shape[0] != size or src_rgb.shape[1] != size:
+        interp = (
+            cv2.INTER_AREA
+            if (src_rgb.shape[0] > size and src_rgb.shape[1] > size)
+            else cv2.INTER_LINEAR
+        )
+        rgb = cv2.resize(src_rgb, (size, size), interpolation=interp)
+    else:
+        rgb = src_rgb
+    norm = (rgb.astype(np.float32) * _INV_255 - _MEAN_ARR) * _INV_STD_ARR
+    return np.ascontiguousarray(norm.transpose(2, 0, 1)[None, ...], dtype=np.float32)
+
+
+def encode_rgb_png_base64(rgb: np.ndarray) -> str:
+    """Encode an RGB uint8 image directly to PNG data URI using fast OpenCV compression."""
+    bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+    ok, buf = cv2.imencode(".png", bgr, [cv2.IMWRITE_PNG_COMPRESSION, 1])
+    if ok:
+        import base64
+
+        return f"data:image/png;base64,{base64.b64encode(buf.tobytes()).decode('ascii')}"
+    raise ValueError("Failed to encode PNG preview.")
 
 
 def detect_image_magic(raw_bytes: bytes) -> str | None:
@@ -70,10 +100,7 @@ class FieldDomainSimulate:
             grad_1d = np.linspace(
                 random.uniform(0.65, 1.0), random.uniform(0.9, 1.35), h if axis == 0 else w
             )
-            if axis == 0:
-                grad = grad_1d[:, None, None]
-            else:
-                grad = grad_1d[None, :, None]
+            grad = grad_1d[:, None, None] if axis == 0 else grad_1d[None, :, None]
             arr = np.clip(arr * grad, 0, 255)
 
         # 2. Mild motion or focus blur

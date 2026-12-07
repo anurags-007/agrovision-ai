@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import torch
+import torch.nn.functional as F
 from torch import nn
 from torchvision import models
 
@@ -54,29 +55,6 @@ class BaselineCNN(nn.Module):
         return self.classifier(x)
 
 
-def extract_penultimate_features(model: nn.Module, arch: str, x: torch.Tensor) -> torch.Tensor:
-    """Extract pooled penultimate embedding vector before the classification head."""
-    arch_norm = arch.lower().strip()
-    net: Any = model
-    if hasattr(net, "extract_features"):
-        return net.extract_features(x)
-    if arch_norm in {"mobilenet_v3_large", "mobilenet_v3_small", "efficientnet_b0", "efficientnet_v2_s"}:
-        feat = net.features(x)
-        feat = net.avgpool(feat)
-        return torch.flatten(feat, 1)
-    if arch_norm in {"convnext_tiny", "convnext_small"}:
-        feat = net.features(x)
-        feat = net.avgpool(feat)
-        return net.classifier[0](feat)
-    if arch_norm == "swin_tiny":
-        feat = net.features(x)
-        feat = net.norm(feat)
-        feat = net.permute(feat)
-        feat = net.avgpool(feat)
-        return torch.flatten(feat, 1)
-    raise ValueError(f"Feature extraction unsupported for arch={arch}")
-
-
 def forward_with_features(
     model: nn.Module, arch: str, x: torch.Tensor
 ) -> tuple[torch.Tensor, torch.Tensor]:
@@ -105,6 +83,71 @@ def forward_with_features(
 
     logits = net(x)
     return logits, logits
+
+
+def _last_linear(mod: nn.Module) -> nn.Linear:
+    if isinstance(mod, nn.Linear):
+        return mod
+    for child in reversed(list(mod.modules())):
+        if isinstance(child, nn.Linear):
+            return child
+    raise ValueError("No Linear layer found in classifier head.")
+
+
+def forward_with_features_and_cam(
+    model: nn.Module, arch: str, x: torch.Tensor
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Return (logits, penultimate_embedding, spatial_cam[B, K, H, W]) in a single pass."""
+    arch_norm = arch.lower().strip()
+    net: Any = model
+    if arch_norm == "baseline_cnn" and hasattr(net, "features"):
+        spatial = net.features[:-1](x)
+        feat = torch.flatten(net.features[-1](spatial), 1)
+        logits = net.classifier[1:](feat)
+        act = torch.relu(spatial).mean(dim=1, keepdim=True)
+        cam = act.expand(-1, logits.shape[1], -1, -1)
+        return logits, feat, cam
+
+    if arch_norm in {"convnext_tiny", "convnext_small"}:
+        spatial = net.features(x)
+        feat = net.avgpool(spatial)
+        normed = net.classifier[0](feat)
+        logits = net.classifier[1:](normed)
+        normed_spatial = net.classifier[0](spatial)
+        head_linear = _last_linear(net.classifier)
+        cam = F.conv2d(normed_spatial, head_linear.weight[:, :, None, None])
+        return logits, torch.flatten(normed, 1), cam
+
+    if arch_norm in {"efficientnet_b0", "efficientnet_v2_s"}:
+        spatial = net.features(x)
+        feat = torch.flatten(net.avgpool(spatial), 1)
+        logits = net.classifier(feat)
+        head_linear = _last_linear(net.classifier)
+        cam = F.conv2d(spatial, head_linear.weight[:, :, None, None])
+        return logits, feat, cam
+
+    if arch_norm in {"mobilenet_v3_large", "mobilenet_v3_small"}:
+        spatial = net.features(x)
+        feat = torch.flatten(net.avgpool(spatial), 1)
+        logits = net.classifier(feat)
+        first_lin = net.classifier[0]
+        last_lin = _last_linear(net.classifier)
+        proj = F.hardswish(F.conv2d(spatial, first_lin.weight[:, :, None, None], first_lin.bias))
+        cam = F.conv2d(proj, last_lin.weight[:, :, None, None])
+        return logits, feat, cam
+
+    if arch_norm == "swin_tiny":
+        spatial_nhwc = net.norm(net.features(x))
+        spatial = net.permute(spatial_nhwc)
+        feat = torch.flatten(net.avgpool(spatial), 1)
+        logits = net.head(feat)
+        head_linear = _last_linear(net.head)
+        cam = F.conv2d(spatial, head_linear.weight[:, :, None, None])
+        return logits, feat, cam
+
+    logits, feat = forward_with_features(model, arch, x)
+    cam = logits[:, :, None, None].expand(-1, -1, 7, 7)
+    return logits, feat, cam
 
 
 def _set_trainable(module: nn.Module, trainable: bool) -> None:

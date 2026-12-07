@@ -12,7 +12,7 @@ import torch
 from PIL import Image
 from torch import nn
 
-from ml.preprocessing.image_utils import get_eval_transforms
+from ml.preprocessing.image_utils import get_eval_transforms, pil_to_normalized_chw
 from ml.training.models import build_model
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -88,7 +88,12 @@ class LeafPreFilter:
     ) -> tuple[tuple[int, int, int, int] | None, float]:
         """Locate the dominant foliage contour bounding box to strip distracting edge clutter."""
         w, h = pil_img.size
-        rgb = np.array(pil_img.resize((256, 256), Image.Resampling.BILINEAR))
+        src_rgb = np.asarray(pil_img, dtype=np.uint8)
+        rgb = (
+            src_rgb
+            if src_rgb.shape[0] == 256 and src_rgb.shape[1] == 256
+            else cv2.resize(src_rgb, (256, 256), interpolation=cv2.INTER_AREA)
+        )
         hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
         hue, sat, val = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
 
@@ -148,7 +153,7 @@ class LeafPreFilter:
         hsv_box, foliage_ratio = self._find_primary_leaf_box(pil_img)
 
         if self.onnx_session is not None:
-            tensor_np = self.transform(pil_img).unsqueeze(0).numpy().astype(np.float32)
+            tensor_np = pil_to_normalized_chw(pil_img, 224)
             out_names = ["logits", "bbox"] if "bbox" in self.onnx_output_names else ["logits"]
             outputs = self.onnx_session.run(out_names, {"image": tensor_np})
             logits = outputs[0][0]

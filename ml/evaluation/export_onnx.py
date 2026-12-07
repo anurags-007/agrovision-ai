@@ -9,19 +9,19 @@ import numpy as np
 import torch
 from torch import nn
 
-from ml.training.models import build_model, forward_with_features
+from ml.training.models import build_model, forward_with_features_and_cam
 
 
 class _DualOutputWrapper(nn.Module):
-    """Wraps a classifier to return (logits, penultimate_features) in a single ONNX forward pass."""
+    """Wraps a classifier to return (logits, penultimate_features, spatial_cam) in a single ONNX pass."""
 
     def __init__(self, model: nn.Module, arch: str) -> None:
         super().__init__()
         self.model = model
         self.arch = arch
 
-    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        return forward_with_features(self.model, self.arch, x)
+    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        return forward_with_features_and_cam(self.model, self.arch, x)
 
 
 def export_checkpoint(checkpoint_path: Path, output_dir: Path | None = None) -> dict:
@@ -42,7 +42,7 @@ def export_checkpoint(checkpoint_path: Path, output_dir: Path | None = None) -> 
 
     dummy = torch.randn(1, 3, img_size, img_size, dtype=torch.float32)
     with torch.no_grad():
-        ref_logits, ref_feats = dual(dummy)
+        ref_logits, ref_feats, _ = dual(dummy)
         ref_logits_np = ref_logits.numpy()
         ref_feats_np = ref_feats.numpy()
 
@@ -59,11 +59,12 @@ def export_checkpoint(checkpoint_path: Path, output_dir: Path | None = None) -> 
         (dummy,),
         str(onnx_path),
         input_names=["image"],
-        output_names=["logits", "features"],
+        output_names=["logits", "features", "spatial_cam"],
         dynamic_axes={
             "image": {0: "batch_size"},
             "logits": {0: "batch_size"},
             "features": {0: "batch_size"},
+            "spatial_cam": {0: "batch_size"},
         },
         opset_version=18,
     )
@@ -76,7 +77,9 @@ def export_checkpoint(checkpoint_path: Path, output_dir: Path | None = None) -> 
         from onnxruntime.quantization import QuantType, quantize_dynamic
 
         sess = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
-        ort_logits, ort_feats = sess.run(["logits", "features"], {"image": dummy.numpy()})
+        ort_logits, ort_feats, _ = sess.run(
+            ["logits", "features", "spatial_cam"], {"image": dummy.numpy()}
+        )
         onnx_diff = max(
             float(np.max(np.abs(ref_logits_np - ort_logits))),
             float(np.max(np.abs(ref_feats_np - ort_feats))),

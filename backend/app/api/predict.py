@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import logging
@@ -67,35 +68,21 @@ def reset_predictor_cache() -> None:
         _predictor_instance = None
 
 
-def _run_inference_and_store(
-    raw_bytes: bytes,
-    user_id: int,
-    ext: str,
-    content_type: str | None,
-):
-    """Synchronous CPU/disk worker executed in FastAPI AnyIO threadpool."""
-    validate_and_load_image(raw_bytes)
+def _run_inference(raw_bytes: bytes):
+    """Synchronous CPU inference executed in FastAPI AnyIO threadpool without duplicate JPEG decoding."""
+    pil_img = validate_and_load_image(raw_bytes)
     predictor = get_predictor()
-    result = predictor.predict(raw_bytes)
+    result = predictor.predict(pil_img)
 
-    scan_uuid = uuid.uuid4().hex
-    image_key = f"scans/{user_id}/{scan_uuid}{ext}"
-    storage_service.save_bytes(
-        image_key, raw_bytes, content_type=content_type or "image/jpeg"
-    )
-
-    overlay_key = None
+    overlay_bytes = None
     severity = result.severity
     if severity and severity.get("overlay_mask_base64"):
         b64_part = severity["overlay_mask_base64"].split(",", 1)[-1]
         try:
             overlay_bytes = base64.b64decode(b64_part)
-            overlay_key = f"overlays/{user_id}/{scan_uuid}.png"
-            storage_service.save_bytes(overlay_key, overlay_bytes, content_type="image/png")
-        except (ValueError, OSError):
-            overlay_key = None
-
-    return result, image_key, overlay_key
+        except ValueError:
+            overlay_bytes = None
+    return result, overlay_bytes
 
 
 @router.post("/predict", response_model=PredictionResponse)
@@ -147,13 +134,29 @@ async def predict_disease(
         )
 
     try:
-        result, image_key, overlay_key = await run_in_threadpool(
-            _run_inference_and_store,
-            raw_bytes,
-            current_user.id,
-            ext,
-            file.content_type,
-        )
+        result, overlay_bytes = await run_in_threadpool(_run_inference, raw_bytes)
+        scan_uuid = uuid.uuid4().hex
+        image_key = f"scans/{current_user.id}/{scan_uuid}{ext}"
+        overlay_key = f"overlays/{current_user.id}/{scan_uuid}.png" if overlay_bytes else None
+
+        save_tasks = [
+            asyncio.to_thread(
+                storage_service.save_bytes,
+                image_key,
+                raw_bytes,
+                content_type=file.content_type or "image/jpeg",
+            )
+        ]
+        if overlay_key is not None and overlay_bytes is not None:
+            save_tasks.append(
+                asyncio.to_thread(
+                    storage_service.save_bytes,
+                    overlay_key,
+                    overlay_bytes,
+                    content_type="image/png",
+                )
+            )
+        await asyncio.gather(*save_tasks)
     except InvalidImageError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

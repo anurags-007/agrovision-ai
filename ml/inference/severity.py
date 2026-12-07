@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import base64
-import io
 import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -14,7 +12,12 @@ import torch
 from PIL import Image
 from torchvision import transforms
 
-from ml.preprocessing.image_utils import IMAGENET_MEAN, IMAGENET_STD
+from ml.preprocessing.image_utils import (
+    IMAGENET_MEAN,
+    IMAGENET_STD,
+    encode_rgb_png_base64,
+    pil_to_normalized_chw,
+)
 from ml.training.unet_severity import LeafLesionUNet
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -79,12 +82,8 @@ def _render_overlay_base64(
     contours, _ = cv2.findContours(leaf_u8, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     out_u8 = np.clip(overlay, 0, 255).astype(np.uint8)
     cv2.drawContours(out_u8, contours, -1, (255, 255, 255), 1)
-
-    pil_out = Image.fromarray(out_u8).resize((200, 200), Image.Resampling.BILINEAR)
-    buf = io.BytesIO()
-    pil_out.save(buf, format="PNG")
-    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
-    return f"data:image/png;base64,{b64}"
+    resized_u8 = cv2.resize(out_u8, (200, 200), interpolation=cv2.INTER_LINEAR)
+    return encode_rgb_png_base64(resized_u8)
 
 
 _unet_pt_cache: dict[str, tuple[LeafLesionUNet, int, torch.device]] = {}
@@ -174,7 +173,7 @@ def estimate_leaf_severity(
 
     onnx_sess = _get_unet_onnx(unet_path)
     if onnx_sess is not None:
-        tensor_np = _SEVERITY_TRANSFORM(rgb_img).unsqueeze(0).numpy().astype(np.float32)
+        tensor_np = pil_to_normalized_chw(rgb_img, img_size)
         logits = onnx_sess.run(["mask_logits"], {"image": tensor_np})[0][0]
         shifted = logits - np.max(logits, axis=0, keepdims=True)
         exp = np.exp(shifted)
@@ -194,7 +193,12 @@ def estimate_leaf_severity(
             return est
 
     # Emergency fallback: OpenCV HSV foliage vs chlorotic/necrotic lesion segmentation
-    rgb = np.array(image.resize((256, 256), Image.Resampling.BILINEAR))
+    src_rgb = np.asarray(rgb_img, dtype=np.uint8)
+    rgb = (
+        src_rgb
+        if src_rgb.shape[0] == 256 and src_rgb.shape[1] == 256
+        else cv2.resize(src_rgb, (256, 256), interpolation=cv2.INTER_AREA)
+    )
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
     hue, sat, val = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
 

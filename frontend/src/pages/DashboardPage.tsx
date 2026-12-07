@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import {
@@ -41,6 +41,18 @@ export function DashboardPage() {
       .finally(() => setLoading(false));
   }, []);
 
+  const healthPie = useMemo(
+    () =>
+      data
+        ? [
+            { name: "Healthy", value: data.healthy_count },
+            { name: "Diseased", value: data.diseased_count },
+            { name: "Rejected/OOD", value: data.rejected_scans },
+          ].filter((d) => d.value > 0)
+        : [],
+    [data]
+  );
+
   if (loading) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center">
@@ -58,12 +70,6 @@ export function DashboardPage() {
       </div>
     );
   }
-
-  const healthPie = [
-    { name: "Healthy", value: data.healthy_count },
-    { name: "Diseased", value: data.diseased_count },
-    { name: "Rejected/OOD", value: data.rejected_scans },
-  ].filter((d) => d.value > 0);
 
   const handleResendVerification = async () => {
     setResending(true);
@@ -150,7 +156,7 @@ export function DashboardPage() {
             <EmptyChart message={t("dashboard.emptyRecent")} />
           ) : (
             <Suspense fallback={<ChartSkeleton />}>
-              <DiseaseDistributionChart data={data.by_disease.slice(0, 7)} />
+              <DiseaseDistributionChart data={data.by_disease} />
             </Suspense>
           )}
         </div>
